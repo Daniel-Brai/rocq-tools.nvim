@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.2.0...v0.2.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* take the release version from the git tag ([483a414](https://github.com/Daniel-Brai/rocq-tools.nvim/commit/483a414f8b7d5090811dd7078ed32aab8e5c7dc7))
+
 ## [0.2.0](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
