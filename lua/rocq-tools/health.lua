@@ -1,4 +1,8 @@
 ---@mod rocq-tools.health health checks
+---
+---@brief [[
+---`:checkhealth rocq-tools` checks Neovim, the config, vsrocqtop, rocq, the build tools and optional plugins.
+---@brief ]]
 
 local health = {}
 
@@ -32,6 +36,7 @@ function health.check()
   end
 
   local err = require('rocq-tools.config.check').validate(require('rocq-tools.config.internal'))
+
   if err then
     h.error(err)
   else
@@ -46,11 +51,13 @@ function health.check()
   check_executable('make', false, 'Needed for _RocqProject projects')
 
   h.start('Optional plugins')
+
   if pcall(require, 'telescope') then
     h.ok('telescope.nvim, for the live search')
   else
     h.warn('telescope.nvim not found. Search results show in a float instead.')
   end
+
   if pcall(require, 'cmp_nvim_lsp') then
     h.ok('cmp-nvim-lsp, for completion capabilities')
   else
@@ -59,6 +66,7 @@ function health.check()
 
   h.start('Server')
   local client = require('rocq-tools.lsp').any_client()
+
   if client then
     h.ok('vsrocqtop is running in ' .. (client.root_dir or 'single file mode'))
   else

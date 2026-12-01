@@ -1,6 +1,13 @@
----@mod rocq-tools.commands the :Rocq command
+---@mod rocq-tools.commands the :Rocq command and keys
+---
+---@brief [[
+---`:Rocq {subcommand}` runs every action, and `:Rocq` alone picks one from a list.
+---
+---Each action has a `<Plug>` mapping, and the `keymaps` config binds keys to them in .v buffers.
+---
+---The right-click menu gets the common actions in .v buffers.
+---@brief ]]
 
-local config = require('rocq-tools.config.internal')
 local util = require('rocq-tools.util')
 
 local M = {}
@@ -33,6 +40,7 @@ local function scratch(name, lines, filetype)
 
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
+
   if filetype then
     vim.bo[buf].filetype = filetype
   end
@@ -107,6 +115,12 @@ M.subcommands = {
     end,
   },
 
+  format = {
+    desc = 'Format this file',
+    impl = function()
+      vim.lsp.buf.format { name = require('rocq-tools.helper').NAME }
+    end,
+  },
   proofs = {
     desc = 'Jump to a proof',
     impl = function()
@@ -266,6 +280,7 @@ function M.run(opts)
   end
 
   local sub = M.subcommands[name]
+
   if not sub then
     util.notify('Unknown command: ' .. name, vim.log.levels.ERROR)
     return
@@ -279,6 +294,7 @@ end
 ---@return string[]
 function M.complete(arg_lead, cmdline)
   local name, sub_lead = cmdline:match('Rocq!?%s+(%S+)%s+(.*)$')
+
   if name and M.subcommands[name] and M.subcommands[name].complete then
     return M.subcommands[name].complete(sub_lead)
   end
@@ -286,6 +302,7 @@ function M.complete(arg_lead, cmdline)
   if cmdline:match('Rocq!?%s+%S*$') then
     local names = vim.tbl_keys(M.subcommands)
     table.sort(names)
+
     return vim.tbl_filter(function(k)
       return vim.startswith(k, arg_lead)
     end, names)
@@ -311,79 +328,88 @@ function M.menu()
   end)
 end
 
-local STEP_KEYS = {
-  step_forward = 'stepForward',
-  step_backward = 'stepBackward',
-  interpret_to_point = 'interpretToPoint',
-  interpret_to_end = 'interpretToEnd',
+---@class rocq-tools.Action
+---@field key string name in the `keymaps` config
+---@field sub string the `:Rocq` subcommand it runs
+---@field modes string[]
+---@field step? boolean also works in the goals panel
+
+---Every action a key can run, in the order the help lists them.
+---@type rocq-tools.Action[]
+M.ACTIONS = {
+  { key = 'step_forward', sub = 'stepForward', modes = { 'n', 'i' }, step = true },
+  { key = 'step_backward', sub = 'stepBackward', modes = { 'n', 'i' }, step = true },
+  { key = 'interpret_to_point', sub = 'interpretToPoint', modes = { 'n', 'i' }, step = true },
+  { key = 'interpret_to_end', sub = 'interpretToEnd', modes = { 'n', 'i' }, step = true },
+  { key = 'about', sub = 'about', modes = { 'n', 'x' } },
+  { key = 'search', sub = 'search', modes = { 'n', 'x' } },
+  { key = 'check', sub = 'check', modes = { 'n', 'x' } },
+  { key = 'locate', sub = 'locate', modes = { 'n', 'x' } },
+  { key = 'print', sub = 'print', modes = { 'n', 'x' } },
+  { key = 'goals', sub = 'goals', modes = { 'n' } },
+  { key = 'query', sub = 'query', modes = { 'n' } },
+  { key = 'queries', sub = 'queries', modes = { 'n' } },
+  { key = 'interrupt', sub = 'interrupt', modes = { 'n' } },
+  { key = 'reset', sub = 'reset', modes = { 'n' } },
+  { key = 'mode', sub = 'mode', modes = { 'n' } },
+  { key = 'proofs', sub = 'proofs', modes = { 'n' } },
+  { key = 'fix', sub = 'fix', modes = { 'n' } },
+  { key = 'settings', sub = 'settings', modes = { 'n' } },
+  { key = 'build', sub = 'build', modes = { 'n' } },
+  { key = 'compile', sub = 'compile', modes = { 'n' } },
+  { key = 'test', sub = 'test', modes = { 'n' } },
+  { key = 'admitted', sub = 'admitted', modes = { 'n' } },
 }
 
-local BUFFER_KEYS = {
-  about = 'about',
-  search = 'search',
-  check = 'check',
-  locate = 'locate',
-  print = 'print',
-  goals = 'goals',
-  query = 'query',
-  queries = 'queries',
-  interrupt = 'interrupt',
-  reset = 'reset',
-  mode = 'mode',
-  proofs = 'proofs',
-  fix = 'fix',
-  settings = 'settings',
-  build = 'build',
-  compile = 'compile',
-  test = 'test',
-  admitted = 'admitted',
-}
-
----@param buf integer
----@param keys table<string, string>
-local function map_keys(buf, keys)
-  for key, sub in pairs(keys) do
-    local lhs = config.keymaps[key]
-
-    if lhs then
-      vim.keymap.set('n', lhs, function()
-        M.subcommands[sub].impl {}
-      end, { buffer = buf, desc = 'Rocq: ' .. M.subcommands[sub].desc })
-    end
-  end
+---`<Plug>(RocqStepForward)` for the subcommand `stepForward`.
+---@param action rocq-tools.Action
+---@return string
+function M.plug(action)
+  return '<Plug>(Rocq' .. action.sub:sub(1, 1):upper() .. action.sub:sub(2) .. ')'
 end
 
----Stepping keys, for .v buffers and the panels.
----@param buf integer
-function M.step_keymaps(buf)
-  map_keys(buf, STEP_KEYS)
-
-  for key, sub in pairs(STEP_KEYS) do
-    local lhs = config.keymaps[key]
-    if lhs then
-      vim.keymap.set('i', lhs, function()
-        M.subcommands[sub].impl {}
-      end, { buffer = buf, desc = 'Rocq: ' .. M.subcommands[sub].desc })
-    end
-  end
-end
-
----Every key for a .v buffer.
----
+---Defines a `<Plug>` mapping for every action, so any key can be bound to it.
 ---Queries in visual mode use the selected text.
+function M.define_plugs()
+  for _, action in ipairs(M.ACTIONS) do
+    local desc = 'Rocq: ' .. M.subcommands[action.sub].desc
+
+    for _, mode in ipairs(action.modes) do
+      local rhs = function()
+        M.subcommands[action.sub].impl {}
+      end
+
+      if mode == 'x' then
+        rhs = function()
+          vim.cmd('normal! \27')
+          require('rocq-tools.query').prompt(action.sub, util.visual_text())
+        end
+      end
+
+      vim.keymap.set(mode, M.plug(action), rhs, { desc = desc })
+    end
+  end
+end
+
+---Binds the keys from the `keymaps` config in `buf`.
 ---@param buf integer
-function M.buffer_keymaps(buf)
-  M.step_keymaps(buf)
-  map_keys(buf, BUFFER_KEYS)
+---@param steps_only? boolean only the stepping keys, for the goals panel
+function M.buffer_keymaps(buf, steps_only)
+  local config = require('rocq-tools.config.internal')
 
-  for _, kind in ipairs { 'about', 'search', 'check', 'locate', 'print' } do
-    local lhs = config.keymaps[kind]
+  if not config.keymaps then
+    return
+  end
 
-    if lhs then
-      vim.keymap.set('x', lhs, function()
-        vim.cmd('normal! \27')
-        require('rocq-tools.query').prompt(kind, util.visual_text())
-      end, { buffer = buf, desc = 'Rocq: ' .. M.subcommands[kind].desc })
+  for _, action in ipairs(M.ACTIONS) do
+    local lhs = config.keymaps[action.key]
+
+    if lhs and (action.step or not steps_only) then
+      vim.keymap.set(action.modes, lhs, M.plug(action), {
+        buf = buf,
+        remap = true,
+        desc = 'Rocq: ' .. M.subcommands[action.sub].desc,
+      })
     end
   end
 end

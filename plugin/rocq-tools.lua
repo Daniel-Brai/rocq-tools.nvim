@@ -31,6 +31,7 @@ local function detect_v(path, buf)
   end
 
   local lines = vim.api.nvim_buf_get_lines(buf, 0, 200, false)
+
   for _, line in ipairs(lines) do
     for _, word in ipairs(ROCQ_WORDS) do
       if line:find(word, 1, true) == 1 then
@@ -41,9 +42,11 @@ local function detect_v(path, buf)
 
   -- Neovim's own guess tells Verilog, V and Coq apart.
   local ft = require('vim.filetype.detect').v(path, buf)
+
   if ft == 'coq' then
     return 'rocq'
   end
+
   return ft
 end
 
@@ -117,6 +120,8 @@ vim.api.nvim_create_autocmd('MenuPopup', {
     require('rocq-tools.commands').popup_menu(vim.bo.filetype == 'rocq')
   end,
 })
+
+require('rocq-tools.commands').define_plugs()
 
 vim.api.nvim_create_user_command('Rocq', function(opts)
   require('rocq-tools.commands').run(opts)

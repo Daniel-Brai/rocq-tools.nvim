@@ -11,6 +11,7 @@ local M = {}
 local function jump(buf, client, pos)
   local row, col = util.to_byte(buf, pos, client.offset_encoding)
   local win = util.wins_of(buf)[1]
+
   if win then
     vim.api.nvim_set_current_win(win)
     vim.api.nvim_win_set_cursor(win, { row + 1, col })

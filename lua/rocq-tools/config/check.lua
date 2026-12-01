@@ -1,4 +1,8 @@
 ---@mod rocq-tools.config.check configuration check
+---
+---@brief [[
+---Validates the merged config and reports the first wrong value.
+---@brief ]]
 
 local M = {}
 
@@ -8,9 +12,11 @@ local M = {}
 ---@return string|nil err
 local function validate(name, value, validator)
   local ok, err = pcall(vim.validate, name, value, validator)
+
   if ok then
     return nil
   end
+
   return 'rocq-tools: Invalid config: ' .. tostring(err)
 end
 
@@ -45,8 +51,10 @@ function M.validate(cfg)
     { 'root_markers', cfg.root_markers, 'table' },
     { 'server', cfg.server, 'table' },
     { 'ui', cfg.ui, 'table' },
-    { 'keymaps', cfg.keymaps, 'table' },
+    { 'keymaps', cfg.keymaps, { 'table', 'boolean' } },
+    { 'format', cfg.format, 'table' },
   }
+
   if err then
     return err
   end
@@ -55,6 +63,7 @@ function M.validate(cfg)
     { 'server.proof', cfg.server.proof, 'table' },
     { 'server.goals', cfg.server.goals, 'table' },
   }
+
   if err then
     return err
   end
@@ -72,6 +81,7 @@ function M.validate(cfg)
     { 'server.goals.maxDepth', goals.maxDepth, 'number' },
     { 'ui.position', ui.position, one_of('right', 'left', 'top', 'bottom') },
     { 'ui.size', ui.size, 'number' },
+    { 'format.width', cfg.format.width, 'number' },
     { 'ui.goals_open', ui.goals_open, one_of('all', 'first') },
     { 'ui.highlight_processed', ui.highlight_processed, one_of('auto', true, false) },
   }

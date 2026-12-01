@@ -2,29 +2,33 @@
 ---
 ---@brief [[
 ---vsrocqtop puts suggested replacements on its diagnostics but has no code action support.
----A small in-process server serves them as code actions.
 ---
----That way |vim.lsp.buf.code_action()| lists them.
+---|rocq-tools.helper| serves them as code actions, so |vim.lsp.buf.code_action()| lists them.
 ---@brief ]]
 
 local M = {}
 
-M.NAME = 'rocq-quickfix'
-
 local function diagnostics_at(buf, row)
   local out = {}
+
   for _, d in ipairs(vim.diagnostic.get(buf, { lnum = row })) do
     local lsp = d.user_data and d.user_data.lsp
     if lsp and lsp.code == 'quickfix-replace' and type(lsp.data) == 'table' then
       table.insert(out, lsp)
     end
   end
+
   return out
 end
 
-local function actions_for(buf, range)
+---Code actions for the quick fixes in `range`.
+---@param buf integer
+---@param range lsp.Range
+---@return lsp.CodeAction[]
+function M.actions_for(buf, range)
   local uri = vim.uri_from_bufnr(buf)
   local actions = {}
+
   for row = range.start.line, range['end'].line do
     for _, d in ipairs(diagnostics_at(buf, row)) do
       for _, fix in ipairs(d.data) do
@@ -37,49 +41,8 @@ local function actions_for(buf, range)
       end
     end
   end
+
   return actions
-end
-
-local function server()
-  return function(dispatchers)
-    local closing = false
-    return {
-      request = function(method, params, callback)
-        if method == 'initialize' then
-          callback(nil, { capabilities = { codeActionProvider = true } })
-        elseif method == 'textDocument/codeAction' then
-          local buf = vim.uri_to_bufnr(params.textDocument.uri)
-          callback(nil, actions_for(buf, params.range))
-        elseif method == 'shutdown' then
-          callback(nil, nil)
-        else
-          callback(nil, nil)
-        end
-        return true
-      end,
-      notify = function(method)
-        if method == 'exit' then
-          dispatchers.on_exit(0, 15)
-        end
-      end,
-      is_closing = function()
-        return closing
-      end,
-      terminate = function()
-        closing = true
-      end,
-    }
-  end
-end
-
-function M.enable()
-  if M.enabled then
-    return
-  end
-  M.enabled = true
-
-  vim.lsp.config(M.NAME, { cmd = server(), filetypes = { 'rocq' } })
-  vim.lsp.enable(M.NAME)
 end
 
 ---Quick fixes on the cursor line.

@@ -29,6 +29,8 @@ local SOURCE = {
   'Lemma later : False.',
   'Admitted.',
   '',
+  'Check plus_O_n.',
+  '',
   'Lemma two : True /\\ True.',
   'Proof. split. - exact I.',
 }
@@ -39,9 +41,11 @@ end
 
 local function panel_text()
   local goals = require('rocq-tools.goals')
+
   if not (goals.buf and vim.api.nvim_buf_is_valid(goals.buf)) then
     return ''
   end
+
   return table.concat(vim.api.nvim_buf_get_lines(goals.buf, 0, -1, false), '\n')
 end
 
@@ -52,10 +56,13 @@ end
 -- Text of the floating window that has focus, if any.
 local function float_text()
   local win = vim.api.nvim_get_current_win()
+
   if vim.api.nvim_win_get_config(win).relative == '' then
     return nil
   end
+
   local lines = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)
+
   return table.concat(lines, '\n')
 end
 
@@ -65,7 +72,6 @@ end
 
 describe('a .v buffer', function()
   local buf
-
   setup(function()
     local dir = vim.fn.tempname()
     vim.fn.mkdir(dir, 'p')
@@ -226,6 +232,20 @@ describe('a .v buffer', function()
     end, vim.fn.getqflist())
     assert.same({ { 8, 'Admitted' } }, items)
     vim.cmd.cclose()
+  end)
+
+  it('jumps to a definition in the same file', function()
+    vim.api.nvim_set_current_win(vim.fn.bufwinid(buf))
+    at(10, 6)
+    vim.lsp.buf.definition()
+
+    assert.is_true(
+      wait(8000, function()
+        return vim.api.nvim_win_get_cursor(0)[1] == 1
+      end),
+      vim.inspect(vim.api.nvim_win_get_cursor(0))
+    )
+    assert.same({ 1, 8 }, vim.api.nvim_win_get_cursor(0))
   end)
 
   it('puts the server, Rocq version and mode in the status line', function()

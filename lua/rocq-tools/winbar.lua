@@ -3,7 +3,7 @@
 ---@brief [[
 ---Clickable buttons in the winbar of .v windows.
 ---
----They step, interrupt, reset and open the goals panel.
+---They step, interrupt, reset, switch the proof mode, open the Rocq menu and show the goals panel.
 ---@brief ]]
 
 local config = require('rocq-tools.config.internal')
@@ -36,6 +36,7 @@ end
 
 local function run(name)
   local lsp = require('rocq-tools.lsp')
+
   if name == 'menu' then
     require('rocq-tools.commands').menu()
   elseif name == 'goals' then
@@ -54,6 +55,7 @@ end
 -- %N@v:lua.RocqWinbarClick@ passes N as the first argument
 _G.RocqWinbarClick = function(minwid)
   local name = ACTIONS[minwid]
+
   if name then
     vim.schedule(function()
       run(name)
@@ -67,14 +69,18 @@ end
 
 function M.text()
   local mode = 'Manual'
+
   if config.server.proof.mode ~= 0 then
     mode = 'Continuous'
   end
+
   local busy = ''
   local buf = vim.api.nvim_get_current_buf()
+
   if require('rocq-tools.highlights').busy(buf) then
     busy = '%#RocqBusy# checking… %*'
   end
+
   return table.concat {
     '%#WinBar# %t %*',
     busy,
@@ -99,6 +105,7 @@ function M.attach(win)
   if not M.enabled() then
     return
   end
+
   if vim.wo[win].winbar == '' or M.ours(win) then
     vim.wo[win].winbar = "%{%v:lua.require'rocq-tools.winbar'.text()%}"
   end
@@ -111,6 +118,7 @@ end
 -- Buttons on windows showing .v buffers, none elsewhere
 function M.refresh_win(win)
   local buf = vim.api.nvim_win_get_buf(win)
+
   if util.is_rocq(buf) and M.enabled() then
     M.attach(win)
   elseif M.ours(win) then

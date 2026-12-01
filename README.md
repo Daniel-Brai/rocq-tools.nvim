@@ -222,11 +222,36 @@ They show up in `vim.lsp.buf.code_action()` like any other code action, or with 
 
 <details>
   <summary>
-    <b>Everything else from the server</b>
+    <b>Language server features</b>
   </summary>
 
-Hover, go to definition, document symbols, folding and diagnostics come straight from vsrocqtop.
-Completion is off by default in the server. Turn it on with `server.completion.enable = true`.
+Hover shows the type and docs of a name once the file is checked up to it.
+Document symbols, highlights of a name under the cursor, folding and diagnostics come from vsrocqtop.
+
+rocq-tools adds what vsrocqtop leaves out, through a small language server that runs inside Neovim.
+
+- Go to definition also works for names defined in the open file.
+- Find references and workspace symbols read the `.glob` files your build writes. A file changed since its last build is searched by name instead.
+- Rename uses the same `.glob` files and changes every use across the project. If a file it would touch changed since the last build, it asks you to run `:Rocq build` first rather than guess.
+
+Completion is off in the server by default. Turn it on with `server.completion.enable = true`.
+</details>
+
+<details>
+  <summary>
+    <b>Formatting</b>
+  </summary>
+
+`:Rocq format`, `vim.lsp.buf.format()` and format on save all use the rocq-tools formatter, written in Lua.
+It puts one sentence on each line and indents proofs, bullets and `{ }` blocks.
+It lays out `match` and `Inductive` vertically, spaces `:`, `:=` and operators, and wraps long lines at 80 columns.
+
+It only ever changes whitespace and line breaks, never a token, and it keeps every comment.
+Each result is checked against the original before it touches your buffer.
+Formatting all of Logical Foundations and Programming Language Foundations, the books still compile file for file.
+
+Sentences that hold a comment, and multi-line Hoare triples or `<{ ... }>` programs, keep the layout you gave them.
+Set the width with `format = { width = 100 }`.
 </details>
 
 ## :gear: Configuration
@@ -257,6 +282,66 @@ The plugin's own fields win, so nvim-lspconfig's `vsrocq` config doesn't get in 
 
 `:Rocq settings` changes most options while you work and keeps them for the next session.
 See `:h rocq-tools.config` for every option.
+
+### Key bindings
+
+Every default key comes from the `keymaps` table, so you can change any of them.
+Give a key a new value, set it to `false` to drop it, or set `keymaps = false` to bind none.
+
+```lua
+vim.g.rocq_tools = {
+  keymaps = {
+    step_forward = '<C-j>',
+    step_backward = '<C-k>',
+    interpret_to_point = '<C-l>',
+    admitted = false,
+  },
+}
+```
+
+Each action also has a `<Plug>` mapping, so you can bind it yourself in any mode it supports.
+The query mappings work in visual mode too and use the selected text.
+
+```lua
+vim.g.rocq_tools = { keymaps = false }
+
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = 'rocq',
+  callback = function(ev)
+    vim.keymap.set({ 'n', 'i' }, '<C-j>', '<Plug>(RocqStepForward)', { buf = ev.buf })
+    vim.keymap.set({ 'n', 'i' }, '<C-k>', '<Plug>(RocqStepBackward)', { buf = ev.buf })
+    vim.keymap.set('n', '<leader>cc', '<Plug>(RocqCheck)', { buf = ev.buf })
+  end,
+})
+```
+
+| `keymaps` key | Default | `<Plug>` mapping |
+| --- | --- | --- |
+| `step_forward` | `<M-Down>` | `<Plug>(RocqStepForward)` |
+| `step_backward` | `<M-Up>` | `<Plug>(RocqStepBackward)` |
+| `interpret_to_point` | `<M-Right>` | `<Plug>(RocqInterpretToPoint)` |
+| `interpret_to_end` | `<M-End>` | `<Plug>(RocqInterpretToEnd)` |
+| `about` | `<C-M-a>` | `<Plug>(RocqAbout)` |
+| `search` | `<C-M-k>` | `<Plug>(RocqSearch)` |
+| `check` | `<C-M-c>` | `<Plug>(RocqCheck)` |
+| `locate` | `<C-M-l>` | `<Plug>(RocqLocate)` |
+| `print` | `<C-M-p>` | `<Plug>(RocqPrint)` |
+| `goals` | `<leader>rg` | `<Plug>(RocqGoals)` |
+| `query` | `<leader>rq` | `<Plug>(RocqQuery)` |
+| `queries` | `<leader>rh` | `<Plug>(RocqQueries)` |
+| `interrupt` | `<leader>ri` | `<Plug>(RocqInterrupt)` |
+| `reset` | `<leader>rr` | `<Plug>(RocqReset)` |
+| `mode` | `<leader>rm` | `<Plug>(RocqMode)` |
+| `proofs` | `<leader>ro` | `<Plug>(RocqProofs)` |
+| `fix` | `<leader>rf` | `<Plug>(RocqFix)` |
+| `settings` | `<leader>rs` | `<Plug>(RocqSettings)` |
+| `build` | `<leader>rb` | `<Plug>(RocqBuild)` |
+| `compile` | `<leader>rc` | `<Plug>(RocqCompile)` |
+| `test` | `<leader>rt` | `<Plug>(RocqTest)` |
+| `admitted` | `<leader>ra` | `<Plug>(RocqAdmitted)` |
+
+The keys inside the goals panel are listed with `?` in the panel.
+To change one, map it in a `FileType rocqgoals` autocmd. Your mapping replaces the default.
 
 ### Status line
 
@@ -297,6 +382,11 @@ vsrocqtop needs a moment to read the file first. Steps sent before that are drop
 
 vsrocqtop loads the compiled `.vo` files of other files.
 Run `:Rocq build` after changing a file that others import.
+
+#### Go to definition does nothing on a name from the standard library
+
+vsrocqtop jumps only when the `.v` source sits next to the compiled `.vo`.
+An opam install of Rocq ships the `.vo` files without most sources.
 
 #### My `.v` file opened as Verilog
 

@@ -22,11 +22,13 @@ function M.load_rocq_version()
   if M.rocq_version or vim.fn.executable('rocq') == 0 then
     return
   end
+
   vim.system({ 'rocq', '--print-version' }, { text = true }, function(out)
     if out.code == 0 then
       M.rocq_version = vim.split(vim.trim(out.stdout), ' ')[1]
     end
   end)
+
   vim.system({ 'rocq', '--version' }, { text = true }, function(out)
     if out.code == 0 then
       M.rocq_full = vim.trim(out.stdout)
@@ -72,27 +74,36 @@ function M.statusline()
   if vim.bo.filetype ~= 'rocq' then
     return ''
   end
+
   local parts = {}
+
   if busy() then
     table.insert(parts, SPINNER[frame])
   end
+
   if not require('rocq-tools.lsp').client(0) then
     table.insert(parts, 'vsrocq: off')
     return table.concat(parts, ' ')
   end
+
   local server = 'vsrocq'
+
   if M.server then
     server = (M.server.name or 'vsrocq') .. ' ' .. (M.server.version or '')
   end
+
   if M.rocq_version then
     server = server .. ', rocq ' .. M.rocq_version
   end
+
   table.insert(parts, server)
+
   if config.server.proof.mode == 0 then
     table.insert(parts, '[Manual]')
   else
     table.insert(parts, '[Continuous]')
   end
+
   return table.concat(parts, ' ')
 end
 
@@ -100,14 +111,19 @@ end
 function M.setup_info()
   local client = require('rocq-tools.lsp').any_client()
   local root = '-'
+
   if client and client.root_dir then
     root = client.root_dir
   end
+
   local server_version = 'not running'
+
   if M.server and M.server.version then
     server_version = M.server.version
   end
+
   local uname = vim.uv.os_uname()
+
   return {
     '| Debug Information | Value |',
     '| ----------------- | ----- |',

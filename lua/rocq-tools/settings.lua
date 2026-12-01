@@ -2,8 +2,10 @@
 ---
 ---@brief [[
 ---`:Rocq settings` changes options while you work.
+---
 ---vsrocqtop gets each change at once.
----Changes are kept in stdpath("state") for the next session.
+---
+---Changes are kept in stdpath("state") and come back in the next session.
 ---@brief ]]
 
 local config = require('rocq-tools.config.internal')
@@ -18,28 +20,41 @@ local saved = {}
 
 local function get(path)
   local t = config
+
   for _, k in ipairs(path) do
     t = t[k]
   end
+
   return t
 end
 
 local function set(path, value)
   local t = config
+
   for i = 1, #path - 1 do
     t = t[path[i]]
   end
+
   t[path[#path]] = value
   saved[table.concat(path, '\1')] = value
 end
 
+---Applies the settings saved from the menu. It runs once, before the server starts.
 function M.load()
+  if M.loaded then
+    return
+  end
+
+  M.loaded = true
+
   local ok, data = pcall(function()
     return vim.json.decode(table.concat(vim.fn.readfile(FILE), '\n'))
   end)
+
   if not ok or type(data) ~= 'table' then
     return
   end
+
   for k, v in pairs(data) do
     local path = vim.split(k, '\1', { plain = true })
     pcall(set, path, v)
@@ -171,9 +186,11 @@ function M.menu()
     end,
   })
   local width = 0
+
   for _, item in ipairs(items) do
     width = math.max(width, vim.fn.strdisplaywidth(item.label))
   end
+
   vim.ui.select(items, {
     prompt = 'Rocq settings',
     format_item = function(item)
@@ -193,10 +210,12 @@ function M.toggle_mode()
   set({ 'server', 'proof', 'mode' }, 1 - proof.mode)
   applied()
   local name = 'Manual'
+
   if proof.mode == 1 then
     name = 'Continuous'
     require('rocq-tools.lsp').interpret_to_point()
   end
+
   util.notify('Proof mode: ' .. name)
 end
 

@@ -56,15 +56,18 @@ local function ensure_buf()
   if M.buf and vim.api.nvim_buf_is_valid(M.buf) then
     return M.buf
   end
+
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_name(buf, 'Rocq Goals')
   vim.bo[buf].buftype = 'nofile'
   vim.bo[buf].bufhidden = 'hide'
   vim.bo[buf].swapfile = false
   vim.bo[buf].modifiable = false
-  vim.bo[buf].filetype = 'rocqgoals'
   M.buf = buf
+  -- Keys go in before the filetype, so mappings in a `FileType rocqgoals` autocmd win.
   M.set_keymaps(buf)
+  vim.bo[buf].filetype = 'rocqgoals'
+
   return buf
 end
 
@@ -72,6 +75,7 @@ function M.win()
   if not (M.buf and vim.api.nvim_buf_is_valid(M.buf)) then
     return nil
   end
+
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     if vim.api.nvim_win_get_buf(win) == M.buf then
       return win
@@ -82,12 +86,15 @@ end
 local function split_size(position)
   local size = config.ui.size
   local total = vim.o.columns
+
   if position == 'top' or position == 'bottom' then
     total = vim.o.lines
   end
+
   if size <= 1 then
     return math.max(20, math.floor(total * size))
   end
+
   return size
 end
 
@@ -95,13 +102,16 @@ end
 function M.open_split(buf, position, enter)
   local split = ({ right = 'right', left = 'left', top = 'above', bottom = 'below' })[position] or 'right'
   local opts = { split = split, win = -1 }
+
   if split == 'above' or split == 'below' then
     opts.height = split_size(position)
   else
     opts.width = split_size(position)
   end
+
   local win = vim.api.nvim_open_win(buf, enter, opts)
   local wo = vim.wo[win]
+
   wo.number = false
   wo.relativenumber = false
   wo.signcolumn = 'no'
@@ -112,17 +122,20 @@ function M.open_split(buf, position, enter)
   wo.breakindent = true
   wo.cursorline = true
   wo.winfixwidth = true
+
   return win
 end
 
 function M.open(enter)
   local win = M.win()
+
   if win then
     if enter then
       vim.api.nvim_set_current_win(win)
     end
     return win
   end
+
   local buf = ensure_buf()
   win = M.open_split(buf, config.ui.position, enter or config.ui.focus)
   vim.wo[win].winbar = '%#RocqPanelTitle# Rocq Goals %*%=%#RocqPanelButton#%'
@@ -131,6 +144,7 @@ function M.open(enter)
     .. require('rocq-tools.winbar').id('settings')
     .. '@v:lua.RocqWinbarClick@ ⚙ %X'
   M.render()
+
   return win
 end
 
@@ -160,6 +174,7 @@ function M.show(pv)
   ui.open = {}
   ui.hidden_context = {}
   ui.goal_tab = 1
+
   if config.ui.goals_open == 'first' then
     for _, tab in ipairs(TABS) do
       local goals = pv.proof and pv.proof[tab.field] or {}
@@ -168,9 +183,11 @@ function M.show(pv)
       end
     end
   end
+
   if not M.win() and config.server.goals.auto then
     M.open(false)
   end
+
   M.render()
 end
 
@@ -190,26 +207,33 @@ end
 function Builder:add(text, group, info)
   table.insert(self.lines, text)
   local row = #self.lines - 1
+
   if group and #text > 0 then
     table.insert(self.hls, { line = row, col = 0, end_col = #text, group = group, prio = 90 })
   end
+
   if info then
     self.meta[row + 1] = info
   end
+
   return row
 end
 
 -- Adds a pp document indented by `indent`, optionally colored as a whole with `group`
 function Builder:pp(doc, indent, group, info)
   local depth = config.server.goals.maxDepth
+
   if ui.expand then
     depth = HUGE
   end
+
   local lines, hls = pp.render(doc, { width = self.width, max_depth = depth, indent = indent })
   local first = #self.lines
+
   for _, line in ipairs(lines) do
     self:add(line, group, info)
   end
+
   for _, hl in ipairs(hls) do
     table.insert(self.hls, { line = first + hl.line, col = hl.col, end_col = hl.end_col, group = hl.group, prio = 100 })
   end
@@ -217,10 +241,13 @@ end
 
 function Builder:section(name, label)
   local arrow = '▾ '
+
   if ui.collapsed[name] then
     arrow = '▸ '
   end
+
   self:add(arrow .. label, 'RocqPanelSection', { kind = 'section', name = name })
+
   return not ui.collapsed[name]
 end
 
@@ -228,29 +255,38 @@ end
 function Builder:goal(goal, list, index, foldable)
   local k = key(list, index)
   local info = { kind = 'goal', key = k, goal = goal }
+
   if foldable then
     local open = ui.open[k] ~= false
     local arrow = '▾ '
+
     if not open then
       arrow = '▸ '
     end
+
     local title = arrow .. 'Goal ' .. index
+
     if goal.name and goal.name ~= vim.NIL then
       title = title .. ': ' .. goal.name
     end
+
     if ui.hidden_context[k] then
       title = title .. '  (context hidden)'
     end
+
     self:add(title, 'RocqGoalHeader', info)
+
     if not open then
       return
     end
   end
+
   if not ui.hidden_context[k] then
     for _, hyp in ipairs(goal.hypotheses or {}) do
       self:pp(hyp, 2, nil, info)
     end
   end
+
   local rule = math.max(8, math.min(self.width - 4, 60))
   self:add('  ' .. string.rep('─', rule), 'RocqGoalSeparator', info)
   self:pp(goal.goal, 2, nil, info)
@@ -269,21 +305,27 @@ function Builder:tabs()
   local ranges = {}
   local col = 1
   local hls = {}
+
   for i, tab in ipairs(TABS) do
     local label = ' ' .. tab.label .. ' ' .. #(proof[tab.field] or {}) .. ' '
     table.insert(parts, label)
     local group = 'RocqTab'
+
     if i == ui.tab then
       group = 'RocqTabActive'
     end
+
     table.insert(hls, { col = col, end_col = col + #label, group = group })
     table.insert(ranges, { from = col, to = col + #label, tab = i })
     col = col + #label + 1
   end
+
   local row = self:add(' ' .. table.concat(parts, ' '), nil, { kind = 'tabs', ranges = ranges })
+
   for _, hl in ipairs(hls) do
     table.insert(self.hls, { line = row, col = hl.col, end_col = hl.end_col, group = hl.group, prio = 100 })
   end
+
   self:add('')
 end
 
@@ -292,21 +334,27 @@ function Builder:goal_tabs(goals)
   local ranges = {}
   local hls = {}
   local col = 2
+
   for i in ipairs(goals) do
     local label = ' Goal ' .. i .. ' '
     local group = 'RocqTab'
+
     if i == ui.goal_tab then
       group = 'RocqTabActive'
     end
+
     table.insert(parts, label)
     table.insert(hls, { col = col, end_col = col + #label, group = group })
     table.insert(ranges, { from = col, to = col + #label, goal = i })
     col = col + #label + 1
   end
+
   local row = self:add('  ' .. table.concat(parts, ' '), nil, { kind = 'goal_tabs', ranges = ranges })
+
   for _, hl in ipairs(hls) do
     table.insert(self.hls, { line = row, col = hl.col, end_col = hl.end_col, group = hl.group, prio = 100 })
   end
+
   self:add('')
 end
 
@@ -314,17 +362,21 @@ function Builder:proof()
   if not self:section('proof', 'Proof') then
     return
   end
+
   if not M.pv or M.pv.proof == nil or M.pv.proof == vim.NIL then
     self:add('  Not in proof mode', 'RocqPanelEmpty')
     self:add('')
     return
   end
+
   local proof = M.pv.proof
   self:tabs()
   local tab = TABS[ui.tab]
   local goals = proof[tab.field] or {}
+
   if #goals == 0 then
     local unfocused = proof.unfocusedGoals or {}
+
     if tab.key == 'main' and #unfocused > 0 then
       self:add('  The subproof is complete.', 'RocqPanelEmpty')
       self:add('  Next unfocused goals (focus with bullet):', 'RocqPanelHint')
@@ -334,14 +386,17 @@ function Builder:proof()
       self:add('  ' .. tab.empty, 'RocqPanelEmpty')
       self:add('')
     end
+
     return
   end
+
   if config.server.goals.display == 'Tabs' and #goals > 1 then
     ui.goal_tab = math.min(ui.goal_tab, #goals)
     self:goal_tabs(goals)
     self:goal(goals[ui.goal_tab], tab.key, ui.goal_tab, false)
     return
   end
+
   self:goal_list(goals, tab.key, true)
 end
 
@@ -349,29 +404,38 @@ function Builder:messages()
   if not self:section('messages', 'Messages') then
     return
   end
+
   local messages = M.pv and M.pv.messages or {}
+
   if messages == vim.NIL then
     messages = {}
   end
+
   for _, message in ipairs(messages) do
     local severity, doc = message[1], message[2]
+
     if type(message) == 'table' and message.message then
       severity, doc = message.level, message.message
     end
+
     self:pp(doc, 1, SEVERITY[severity], { kind = 'message', doc = doc })
   end
 end
 
 function M.render()
   local buf = M.buf
+
   if not (buf and vim.api.nvim_buf_is_valid(buf)) then
     return
   end
+
   local width = 80
   local win = M.win()
+
   if win then
     width = math.max(20, vim.api.nvim_win_get_width(win) - 1)
   end
+
   local b = builder(width)
   b:proof()
   b:messages()
@@ -380,6 +444,7 @@ function M.render()
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, b.lines)
   vim.bo[buf].modifiable = false
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+
   for _, hl in ipairs(b.hls) do
     pcall(vim.api.nvim_buf_set_extmark, buf, ns, hl.line, hl.col, {
       end_col = hl.end_col,
@@ -392,11 +457,14 @@ end
 -- Plain text of a goal, for yanking
 local function goal_text(goal)
   local out = {}
+
   for _, hyp in ipairs(goal.hypotheses or {}) do
     table.insert(out, pp.to_string(hyp))
   end
+
   table.insert(out, '============================')
   table.insert(out, pp.to_string(goal.goal))
+
   return table.concat(out, '\n')
 end
 
@@ -406,15 +474,18 @@ end
 
 function M.activate()
   local info = info_at_cursor()
+
   if not info then
     return
   end
+
   if info.kind == 'section' then
     ui.collapsed[info.name] = not ui.collapsed[info.name]
   elseif info.kind == 'goal' then
     ui.open[info.key] = ui.open[info.key] == false
   elseif info.kind == 'tabs' or info.kind == 'goal_tabs' then
     local col = vim.api.nvim_win_get_cursor(0)[2]
+
     for _, r in ipairs(info.ranges) do
       if col >= r.from and col < r.to then
         if r.tab then
@@ -425,11 +496,13 @@ function M.activate()
       end
     end
   end
+
   M.render()
 end
 
 function M.toggle_context()
   local info = info_at_cursor()
+
   if info and info.kind == 'goal' then
     ui.hidden_context[info.key] = not ui.hidden_context[info.key]
     M.render()
@@ -440,20 +513,24 @@ function M.set_all_open(open)
   if not (M.pv and M.pv.proof and M.pv.proof ~= vim.NIL) then
     return
   end
+
   for _, tab in ipairs(TABS) do
     for i in ipairs(M.pv.proof[tab.field] or {}) do
       ui.open[key(tab.key, i)] = open
     end
   end
+
   for i in ipairs(M.pv.proof.unfocusedGoals or {}) do
     ui.open[key('unfocused', i)] = open
   end
+
   M.render()
 end
 
 function M.toggle_all_context()
   local any_hidden = next(ui.hidden_context) ~= nil
   ui.hidden_context = {}
+
   if not any_hidden and M.pv and M.pv.proof and M.pv.proof ~= vim.NIL then
     for _, tab in ipairs(TABS) do
       for i in ipairs(M.pv.proof[tab.field] or {}) do
@@ -461,6 +538,7 @@ function M.toggle_all_context()
       end
     end
   end
+
   M.render()
 end
 
@@ -472,21 +550,27 @@ end
 function M.next_goal(delta)
   if config.server.goals.display == 'Tabs' then
     local goals = M.pv and M.pv.proof and M.pv.proof ~= vim.NIL and M.pv.proof[TABS[ui.tab].field] or {}
+
     if #goals > 0 then
       ui.goal_tab = (ui.goal_tab - 1 + delta) % #goals + 1
       M.render()
     end
+
     return
   end
+
   local row = vim.api.nvim_win_get_cursor(0)[1]
   local count = vim.api.nvim_buf_line_count(0)
   local r = row + delta
+
   while r >= 1 and r <= count do
     local info = meta[r]
+
     if info and info.kind == 'goal' and (meta[r - 1] == nil or meta[r - 1].key ~= info.key) then
       vim.api.nvim_win_set_cursor(0, { r, 0 })
       return
     end
+
     r = r + delta
   end
 end
@@ -508,11 +592,13 @@ end
 function M.yank()
   local info = info_at_cursor()
   local text
+
   if info and info.kind == 'goal' then
     text = goal_text(info.goal)
   elseif info and info.kind == 'message' then
     text = pp.to_string(info.doc)
   end
+
   if text then
     vim.fn.setreg(vim.v.register, text)
     util.notify('Yanked')
@@ -537,34 +623,14 @@ M.HELP = {
 }
 
 function M.help()
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.HELP)
-  vim.bo[buf].modifiable = false
-  local width = 0
-  for _, l in ipairs(M.HELP) do
-    width = math.max(width, vim.fn.strdisplaywidth(l))
-  end
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = 'editor',
-    width = width + 2,
-    height = #M.HELP,
-    row = math.floor((vim.o.lines - #M.HELP) / 2),
-    col = math.floor((vim.o.columns - width) / 2),
-    border = 'rounded',
-    style = 'minimal',
-    title = ' Help ',
-  })
-  for _, lhs in ipairs { 'q', '<Esc>', '?' } do
-    vim.keymap.set('n', lhs, function()
-      vim.api.nvim_win_close(win, true)
-    end, { buffer = buf, nowait = true })
-  end
+  require('rocq-tools.float').show { title = 'Help', lines = M.HELP }
 end
 
 function M.set_keymaps(buf)
   local map = function(lhs, fn, desc)
-    vim.keymap.set('n', lhs, fn, { buffer = buf, nowait = true, desc = 'Rocq: ' .. desc })
+    vim.keymap.set('n', lhs, fn, { buf = buf, nowait = true, desc = 'Rocq: ' .. desc })
   end
+
   map('<CR>', M.activate, 'Fold / unfold')
   map('za', M.activate, 'Fold / unfold')
   map('o', M.activate, 'Fold / unfold')
@@ -602,7 +668,7 @@ function M.set_keymaps(buf)
   end, 'Settings')
   map('?', M.help, 'Help')
   map('q', M.close, 'Close')
-  require('rocq-tools.commands').step_keymaps(buf)
+  require('rocq-tools.commands').buffer_keymaps(buf, true)
 end
 
 return M

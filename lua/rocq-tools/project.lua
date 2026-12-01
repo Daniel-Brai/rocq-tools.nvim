@@ -156,12 +156,14 @@ function M.create(name, kind, dir)
   end
 
   local root = vim.fs.joinpath(dir, name)
+
   if util.exists(root) then
     util.notify(root .. ' already exists', vim.log.levels.ERROR)
     return nil
   end
 
   local files
+
   if kind == 'dune' then
     files = dune_files(name)
   else
@@ -184,6 +186,7 @@ end
 function M.new(name, kind)
   local function go(n)
     local root = M.create(n, kind)
+
     if not root then
       return
     end

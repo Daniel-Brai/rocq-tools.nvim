@@ -21,11 +21,13 @@ local HUGE = 1e9
 function M.tag_group(tag)
   local parts = vim.split(tag, '.', { plain = true })
   local name = 'Rocq'
+
   for _, part in ipairs(parts) do
     for _, word in ipairs(vim.split(part, '-', { plain = true })) do
       name = name .. word:sub(1, 1):upper() .. word:sub(2)
     end
   end
+
   return name
 end
 
@@ -36,7 +38,9 @@ local function flatten(doc, hl, items, depth)
   if type(doc) ~= 'table' then
     return
   end
+
   local kind = doc[1]
+
   if kind == 'Ppcmd_string' then
     table.insert(items, { t = 'text', s = doc[2], hl = hl })
   elseif kind == 'Ppcmd_glue' then
@@ -47,9 +51,11 @@ local function flatten(doc, hl, items, depth)
     local spec = doc[2]
     local mode = spec[1]
     local indent = 0
+
     if mode ~= 'Pp_hbox' then
       indent = spec[2] or 0
     end
+
     local box = { t = 'box', mode = mode, indent = indent, items = {}, depth = depth }
     flatten(doc[3], hl, box.items, depth + 1)
     table.insert(items, box)
@@ -65,10 +71,13 @@ end
 
 local function to_box(doc)
   local items = {}
+
   flatten(doc, nil, items, 0)
+
   if #items == 1 and items[1].t == 'box' then
     return items[1]
   end
+
   return { t = 'box', mode = 'Pp_hovbox', indent = 0, items = items, depth = 0 }
 end
 
@@ -76,7 +85,9 @@ local function width_of(node, max_depth)
   if node.w then
     return node.w
   end
+
   local w
+
   if node.t == 'text' then
     w = vim.fn.strdisplaywidth(node.s)
   elseif node.t == 'break' then
@@ -91,7 +102,9 @@ local function width_of(node, max_depth)
       w = w + width_of(child, max_depth)
     end
   end
+
   node.w = w
+
   return w
 end
 
@@ -121,9 +134,11 @@ function M.render(doc, opts)
     if s == '' then
       return
     end
+
     if group then
       table.insert(hls, { line = #lines, col = bytes, end_col = bytes + #s, group = group })
     end
+
     table.insert(cur, s)
     bytes = bytes + #s
     col = col + vim.fn.strdisplaywidth(s)
@@ -131,6 +146,7 @@ function M.render(doc, opts)
 
   local function newline(indent)
     local text = table.concat(cur):gsub('%s+$', '')
+
     table.insert(lines, text)
     cur = { pad, string.rep(' ', indent) }
     bytes = #pad + indent
@@ -140,13 +156,17 @@ function M.render(doc, opts)
   -- Width of what follows item i up to the next break in the same box.
   local function segment(items, i)
     local w = 0
+
     for j = i + 1, #items do
       local item = items[j]
+
       if item.t == 'break' or item.t == 'fnl' then
         break
       end
+
       w = w + width_of(item, max_depth)
     end
+
     return w
   end
 
@@ -156,9 +176,11 @@ function M.render(doc, opts)
       emit('[...]', 'RocqEllipsis')
       return
     end
+
     local base = col - (opts.indent or 0)
     local inner = base + box.indent
     local fits = col + width_of(box, max_depth) <= width
+
     for i, item in ipairs(box.items) do
       if item.t == 'text' then
         emit(item.s, item.hl)
@@ -168,6 +190,7 @@ function M.render(doc, opts)
         newline(inner)
       elseif item.t == 'break' then
         local broken
+
         if box.mode == 'Pp_hbox' then
           broken = false
         elseif box.mode == 'Pp_vbox' then
@@ -177,6 +200,7 @@ function M.render(doc, opts)
         else
           broken = col + item.n + segment(box.items, i) > width
         end
+
         if broken then
           newline(inner + item.off)
         else
@@ -189,6 +213,7 @@ function M.render(doc, opts)
   render_box(to_box(doc))
   local last = table.concat(cur):gsub('%s+$', '')
   table.insert(lines, last)
+
   return lines, hls
 end
 

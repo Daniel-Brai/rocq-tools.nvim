@@ -10,6 +10,7 @@ Goals panel ··································
 Queries ············································· |rocq-tools.query|
 Building and testing ································ |rocq-tools.build|
 New projects ······································ |rocq-tools.project|
+Formatting ········································· |rocq-tools.format|
 Configuration ······································ |rocq-tools.config|
 Highlights ····································· |rocq-tools.highlights|
 Status line ········································ |rocq-tools.status|
@@ -73,6 +74,19 @@ The word under the cursor is the default.
 
 Navigation and fixes ~
 
+Go to definition with |vim.lsp.buf.definition()| works for names from other
+files and for names defined in the open file.
+
+|vim.lsp.buf.references()|, |vim.lsp.buf.rename()| and workspace symbols read
+the `.glob` files the build writes.
+
+A file changed since its last build is searched by name for references.
+
+Rename asks for |:Rocq| `build` first when a file it would touch changed since
+the last build, rather than guess.
+
+:Rocq format            Format this file, see |rocq-tools.format|.
+
 :Rocq proofs            Jump to a proof.
 :Rocq steps             Jump to a proof step.
 :Rocq fix               Quick fixes vsrocqtop suggests on this line.
@@ -109,7 +123,10 @@ Keys                                                        *rocq-tools.keys*
 
 These are set in .v buffers.
 
-Change or drop them with the `keymaps` table in |rocq-tools.config|.
+Change any of them, or drop one with `false`, in the `keymaps` table of
+|rocq-tools.config|.
+
+Set `keymaps = false` to bind none of them.
 
   <M-Down>     Step forward. Also works in the goals panel and in insert mode.
   <M-Up>       Step backward.
@@ -135,6 +152,48 @@ Change or drop them with the `keymaps` table in |rocq-tools.config|.
   <leader>ra   Admitted.
 
 The query keys work in visual mode too and use the selected text.
+
+                                                          *rocq-tools-plug*
+Each action has a `<Plug>` mapping, so you can bind it to any key yourself.
+>lua
+    vim.g.rocq_tools = { keymaps = false }
+
+    vim.api.nvim_create_autocmd('FileType', {
+      pattern = 'rocq',
+      callback = function(ev)
+        vim.keymap.set({ 'n', 'i' }, '<C-j>', '<Plug>(RocqStepForward)',
+          { buf = ev.buf })
+      end,
+    })
+<
+The `keymaps` keys and their mappings:
+
+  step_forward        <Plug>(RocqStepForward)
+  step_backward       <Plug>(RocqStepBackward)
+  interpret_to_point  <Plug>(RocqInterpretToPoint)
+  interpret_to_end    <Plug>(RocqInterpretToEnd)
+  about               <Plug>(RocqAbout)
+  search              <Plug>(RocqSearch)
+  check               <Plug>(RocqCheck)
+  locate              <Plug>(RocqLocate)
+  print               <Plug>(RocqPrint)
+  goals               <Plug>(RocqGoals)
+  query               <Plug>(RocqQuery)
+  queries             <Plug>(RocqQueries)
+  interrupt           <Plug>(RocqInterrupt)
+  reset               <Plug>(RocqReset)
+  mode                <Plug>(RocqMode)
+  proofs              <Plug>(RocqProofs)
+  fix                 <Plug>(RocqFix)
+  settings            <Plug>(RocqSettings)
+  build               <Plug>(RocqBuild)
+  compile             <Plug>(RocqCompile)
+  test                <Plug>(RocqTest)
+  admitted            <Plug>(RocqAdmitted)
+
+The stepping mappings work in insert mode too.
+
+The query mappings work in visual mode too.
 
 The winbar of a .v window has buttons for the same actions.
 
@@ -176,6 +235,10 @@ Keys in the panel:
   q            Close.
 
 The stepping keys work in the panel too.
+
+To change a panel key, map it in a `FileType rocqgoals` autocmd.
+
+Your mapping replaces the default.
 
 ==============================================================================
 Queries                                                    *rocq-tools.query*
@@ -242,6 +305,31 @@ Its tests run with `dune test`.
 Tests are Rocq files whose proofs must check.
 
 ==============================================================================
+Formatting                                                *rocq-tools.format*
+
+|:Rocq| `format`, |vim.lsp.buf.format()| and format on save use the rocq-tools
+formatter, written in Lua.
+
+It puts one sentence on each line and indents proofs, bullets and `{ }` blocks.
+
+It lays out `match` and `Inductive` vertically, spaces `:`, `:=` and operators,
+and wraps long lines at `format.width` columns.
+
+It only changes whitespace and line breaks, never a token, and it keeps every
+comment.
+
+Each result is checked against the original before it touches the buffer.
+
+If the check fails, the buffer is left alone and a message says why.
+
+These keep the layout you gave them.
+  - A sentence with a comment inside.
+  - A multi-line Hoare triple or `<{ ... }>` program.
+
+Code that shares a line with a comment stays on that line, as in
+`Proof. (* FILL IN HERE *) Admitted.`
+
+==============================================================================
 Configuration                                             *rocq-tools.config*
 
 Set `vim.g.rocq_tools` before the first .v buffer opens.
@@ -280,7 +368,10 @@ rocq-tools.Opts                                             *rocq-tools.Opts*
         {root_markers}?  (string[])  Files that mark a project root.
         {server}?        (table)     Settings sent to vsrocqtop.
         {ui}?            (table)     How the plugin looks.
-        {keymaps}?       (table)     Buffer keys. `false` drops one.
+        {keymaps}?       (table|false)  Buffer keys. `false` drops one, and
+                                        `keymaps = false` binds none.
+        {format}?        (table)     `width`, the formatter's line width.
+                                     Default 80.
 
 server ~
 

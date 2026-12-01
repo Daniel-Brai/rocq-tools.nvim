@@ -12,6 +12,10 @@ local function write(path, lines)
 end
 
 describe('build.parse_errors', function()
+  it('finds nothing in clean output', function()
+    assert.same({}, build.parse_errors('COQC theories/A.v\n', '/proj'))
+  end)
+
   it('reads errors with their place in the file', function()
     local output = table.concat({
       'File "./theories/A.v", line 3, characters 19-25:',
@@ -49,10 +53,6 @@ describe('build.parse_errors', function()
     assert.equal('E', items[2].type)
     assert.equal('/abs/B.v', items[2].filename)
     assert.equal('Unable to unify "2" with "1".', items[2].text)
-  end)
-
-  it('finds nothing in clean output', function()
-    assert.same({}, build.parse_errors('COQC theories/A.v\n', '/proj'))
   end)
 end)
 

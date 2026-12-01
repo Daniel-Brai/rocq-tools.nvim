@@ -2,6 +2,10 @@
 ---
 ---@brief [[
 ---Registers vsrocqtop with |vim.lsp.config()| as `vsrocq` and handles its `prover/*` messages.
+---
+---It sends the stepping requests and the About, Check, Locate, Print and Search queries.
+---
+---The plugin's fields win over other `vsrocq` configs, so the server attaches to rocq buffers.
 ---@brief ]]
 
 local config = require('rocq-tools.config.internal')
@@ -82,6 +86,7 @@ local function capabilities()
   local caps = vim.lsp.protocol.make_client_capabilities()
 
   local ok, cmp = pcall(require, 'cmp_nvim_lsp')
+
   if ok then
     caps = vim.tbl_deep_extend('force', caps, cmp.default_capabilities())
   end
@@ -96,6 +101,7 @@ function M.enable()
   if M.enabled then
     return
   end
+
   M.enabled = true
 
   local ours = {
@@ -127,6 +133,7 @@ function M.enable()
       config.cmd[1] .. ' is not on PATH. Install it with `opam install vsrocq-language-server`.',
       vim.log.levels.ERROR
     )
+
     return
   end
 
@@ -164,11 +171,13 @@ end
 ---@return integer|nil
 function M.target_buf()
   local buf = vim.api.nvim_get_current_buf()
+
   if util.is_rocq(buf) then
     return buf
   end
 
   local last = require('rocq-tools.goals').source_buf()
+
   if last and util.is_rocq(last) then
     return last
   end
@@ -204,12 +213,14 @@ end
 ---@param fn fun(client: vim.lsp.Client, buf: integer)
 local function with_client(fn)
   local buf = M.target_buf()
+
   if not buf then
     util.notify('No Rocq buffer', vim.log.levels.WARN)
     return
   end
 
   local client = M.client(buf)
+
   if not client then
     util.notify('vsrocqtop is not running for this buffer', vim.log.levels.WARN)
     return
@@ -222,16 +233,19 @@ end
 ---@return { buf: integer, row: integer, col: integer }|nil
 function M.origin()
   local buf = M.target_buf()
+
   if not buf then
     return nil
   end
 
   local win = vim.api.nvim_get_current_win()
+
   if vim.api.nvim_win_get_buf(win) ~= buf then
     win = util.wins_of(buf)[1] or win
   end
 
   local cursor = vim.api.nvim_win_get_cursor(win)
+
   return { buf = buf, row = cursor[1] - 1, col = cursor[2] }
 end
 
@@ -264,7 +278,6 @@ M.interrupt = step('prover/interrupt')
 function M.reset()
   with_client(function(client, buf)
     local params = { textDocument = { uri = vim.uri_from_bufnr(buf) } }
-
     request(client, 'prover/resetRocq', params, function(err)
       if err then
         util.notify('Reset failed: ' .. err.message, vim.log.levels.ERROR)
@@ -296,6 +309,7 @@ end
 ---@return boolean|nil sent
 function M.query(kind, pattern, id, callback, origin)
   origin = origin or M.origin()
+
   if not origin or not vim.api.nvim_buf_is_valid(origin.buf) then
     util.notify('No Rocq buffer', vim.log.levels.WARN)
     return nil
@@ -303,6 +317,7 @@ function M.query(kind, pattern, id, callback, origin)
 
   local buf = origin.buf
   local client = M.client(buf)
+
   if not client then
     util.notify('vsrocqtop is not running for this buffer', vim.log.levels.WARN)
     return nil
@@ -330,7 +345,6 @@ end
 function M.document_proofs(callback)
   with_client(function(client, buf)
     local params = { textDocument = { uri = vim.uri_from_bufnr(buf) } }
-
     request(client, 'prover/documentProofs', params, function(err, result)
       callback(err, result, buf, client)
     end, buf)

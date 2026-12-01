@@ -37,7 +37,8 @@ vim.g.rocq_tools = vim.g.rocq_tools
 ---@field root_markers? string[] Files that mark a project root.
 ---@field server? rocq-tools.server.Opts Settings sent to vsrocqtop.
 ---@field ui? rocq-tools.ui.Opts
----@field keymaps? table<string, string|false> Buffer keys. Set one to `false` to drop it.
+---@field format? { width?: integer } The formatter's line width, 80 by default.
+---@field keymaps? table<string, string|false>|false Buffer keys. Set one to `false` to drop it, or the whole table to `false` for none.
 
 ---@class rocq-tools.server.Opts
 ---@field memory? { limit: integer } Memory limit in GB over which saved documents drop their state.

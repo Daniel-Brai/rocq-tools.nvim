@@ -7,6 +7,10 @@
 ---  make         a `_RocqProject` or `_CoqProject`. Uses the project's Makefile if there is one.
 ---               Otherwise it writes `Makefile.rocq` with `rocq makefile` first.
 ---  file         a lone file. Runs `rocq compile` on it.
+---
+---`:Rocq admitted` lists `Admitted`, `admit` and axioms outside comments across the project.
+---
+---Project scans leave out build output, `.git` and macOS `._*` metadata files.
 ---@brief ]]
 
 local util = require('rocq-tools.util')
@@ -25,11 +29,13 @@ local PROJECT_FILES = { '_RocqProject', '_CoqProject' }
 ---@return boolean
 local function dune_uses_rocq(path)
   local ok, lines = pcall(vim.fn.readfile, path)
+
   if not ok then
     return false
   end
 
   local text = table.concat(lines, '\n')
+
   return text:find('(using rocq', 1, true) ~= nil or text:find('(using coq', 1, true) ~= nil
 end
 
@@ -38,13 +44,16 @@ end
 ---@return rocq-tools.Project
 function M.project(path)
   local dune_root = vim.fs.root(path, 'dune-project')
+
   if dune_root and dune_uses_rocq(vim.fs.joinpath(dune_root, 'dune-project')) then
     return { kind = 'dune', root = dune_root }
   end
 
   local root = vim.fs.root(path, PROJECT_FILES)
+
   if root then
     local project_file
+
     for _, name in ipairs(PROJECT_FILES) do
       if util.exists(vim.fs.joinpath(root, name)) then
         project_file = vim.fs.joinpath(root, name)
@@ -53,6 +62,7 @@ function M.project(path)
     end
 
     local makefile
+
     if util.exists(vim.fs.joinpath(root, 'Makefile')) then
       makefile = 'Makefile'
     end
@@ -61,10 +71,30 @@ function M.project(path)
   end
 
   local dir = path
+
   if vim.fn.isdirectory(path) == 0 then
     dir = vim.fs.dirname(path)
   end
+
   return { kind = 'file', root = dir }
+end
+
+---The project of `path` and its Rocq sources.
+---Build output, `.git` and macOS `._*` metadata files are left out.
+---@param path string A file or directory in the project.
+---@return string root
+---@return string[] files
+function M.sources(path)
+  local root = M.project(path).root
+  local files = vim.fs.find(function(name)
+    return name:match('%.v$') ~= nil and not vim.startswith(name, '._')
+  end, { path = root, type = 'file', limit = math.huge })
+
+  files = vim.tbl_filter(function(f)
+    return not f:find('/_build/', 1, true) and not f:find('/.git/', 1, true)
+  end, files)
+
+  return root, files
 end
 
 ---Turns rocq's error output into quickfix items.
@@ -93,6 +123,7 @@ function M.parse_errors(output, cwd)
       finish()
 
       local from, to = rest:match('characters (%d+)%-(%d+)')
+
       if not vim.startswith(file, '/') then
         file = vim.fs.normalize(vim.fs.joinpath(cwd, file))
       end
@@ -121,6 +152,7 @@ function M.parse_errors(output, cwd)
       end
     end
   end
+
   finish()
 
   return items
@@ -139,6 +171,7 @@ function M.run(cmds, cwd, title, on_done)
 
   local function step(i)
     local cmd = cmds[i]
+
     if not cmd then
       M.finish(title, cwd, table.concat(output, '\n'), true, on_done)
       return
@@ -174,6 +207,7 @@ function M.finish(title, cwd, output, ok, on_done)
   vim.fn.setqflist({}, ' ', { title = 'Rocq: ' .. title, items = items })
 
   local errors = 0
+
   for _, item in ipairs(items) do
     if item.type == 'E' then
       errors = errors + 1
@@ -182,9 +216,11 @@ function M.finish(title, cwd, output, ok, on_done)
 
   if ok and errors == 0 then
     local msg = title .. ' passed'
+
     if #items > 0 then
       msg = msg .. ' with ' .. #items .. ' warnings'
     end
+
     util.notify(msg)
   else
     util.notify(title .. ' failed. ' .. errors .. ' errors.', vim.log.levels.ERROR)
@@ -201,9 +237,11 @@ end
 local function current_path()
   local buf = require('rocq-tools.lsp').target_buf() or vim.api.nvim_get_current_buf()
   local name = vim.api.nvim_buf_get_name(buf)
+
   if name == '' then
     return vim.fn.getcwd(), nil
   end
+
   return name, buf
 end
 
@@ -216,6 +254,7 @@ local function make_cmds(project)
   end
 
   local generate = { 'rocq', 'makefile', '-f', vim.fs.basename(project.project_file), '-o', 'Makefile.rocq' }
+
   return { generate }, { 'make', '-f', 'Makefile.rocq' }
 end
 
@@ -248,6 +287,7 @@ function M.compile()
   save_all()
 
   local path, buf = current_path()
+
   if not buf then
     util.notify('No Rocq file to compile', vim.log.levels.WARN)
     return
@@ -273,6 +313,7 @@ end
 ---@return boolean
 local function has_test_target(root, makefile)
   local ok, lines = pcall(vim.fn.readfile, vim.fs.joinpath(root, makefile))
+
   if not ok then
     return false
   end
@@ -282,6 +323,7 @@ local function has_test_target(root, makefile)
       return true
     end
   end
+
   return false
 end
 
@@ -306,11 +348,13 @@ function M.test()
     M.run({ { 'dune', 'build' }, { 'dune', 'test' } }, project.root, 'Test', report)
   elseif project.kind == 'make' then
     local cmds, make = make_cmds(project)
+
     if project.makefile and has_test_target(project.root, project.makefile) then
       table.insert(cmds, { 'make', 'test' })
     else
       table.insert(cmds, make)
     end
+
     M.run(cmds, project.root, 'Test', report)
   elseif buf then
     M.run({ { 'rocq', 'compile', vim.fs.basename(path) } }, project.root, 'Test', report)
@@ -330,55 +374,13 @@ function M.clean()
     M.run(cmds, project.root, 'Clean')
   else
     local base = path:gsub('%.v$', '')
+
     for _, ext in ipairs { '.vo', '.vok', '.vos', '.glob' } do
       os.remove(base .. ext)
     end
+
     util.notify('Cleaned ' .. vim.fs.basename(base))
   end
-end
-
----Removes comments from Rocq source and keeps line breaks, so line numbers still match.
----
----Comments nest and strings inside them can hold `*)`.
----@param text string
----@return string
-function M.strip_comments(text)
-  local out = {}
-  local depth = 0
-  local in_string = false
-  local i = 1
-  local n = #text
-
-  while i <= n do
-    local c = text:sub(i, i)
-    local two = text:sub(i, i + 1)
-
-    if in_string then
-      if c == '"' then
-        in_string = false
-      end
-      if depth == 0 or c == '\n' then
-        table.insert(out, c)
-      end
-      i = i + 1
-    elseif two == '(*' then
-      depth = depth + 1
-      i = i + 2
-    elseif two == '*)' and depth > 0 then
-      depth = depth - 1
-      i = i + 2
-    else
-      if c == '"' then
-        in_string = true
-      end
-      if depth == 0 or c == '\n' then
-        table.insert(out, c)
-      end
-      i = i + 1
-    end
-  end
-
-  return table.concat(out)
 end
 
 local UNFINISHED = { 'Admitted', 'admit', 'give_up', 'Axiom', 'Axioms', 'Parameter', 'Parameters', 'Conjecture' }
@@ -390,7 +392,7 @@ function M.find_unfinished(text)
   local found = {}
   local lnum = 0
 
-  for line in (M.strip_comments(text) .. '\n'):gmatch('(.-)\n') do
+  for line in (util.mask(text) .. '\n'):gmatch('(.-)\n') do
     lnum = lnum + 1
 
     for start, word in line:gmatch("()([%a_][%w_']*)") do
@@ -409,26 +411,22 @@ end
 function M.admitted(opts)
   opts = opts or {}
 
-  local path = current_path()
-  local project = M.project(path)
-  local files = vim.fs.find(function(name)
-    return name:match('%.v$') ~= nil
-  end, { path = project.root, type = 'file', limit = math.huge })
+  local _, files = M.sources(current_path())
 
   local items = {}
+
   for _, file in ipairs(files) do
-    if not file:find('/_build/', 1, true) then
-      local ok, lines = pcall(vim.fn.readfile, file)
-      if ok then
-        for _, hit in ipairs(M.find_unfinished(table.concat(lines, '\n'))) do
-          table.insert(items, {
-            filename = file,
-            lnum = hit.lnum,
-            col = hit.col,
-            text = hit.word,
-            type = 'W',
-          })
-        end
+    local ok, lines = pcall(vim.fn.readfile, file)
+
+    if ok then
+      for _, hit in ipairs(M.find_unfinished(table.concat(lines, '\n'))) do
+        table.insert(items, {
+          filename = file,
+          lnum = hit.lnum,
+          col = hit.col,
+          text = hit.word,
+          type = 'W',
+        })
       end
     end
   end

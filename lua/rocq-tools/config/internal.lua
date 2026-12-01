@@ -1,9 +1,13 @@
+-- The config in use: the defaults with `vim.g.rocq_tools` merged over them.
+-- An invalid `vim.g.rocq_tools` is reported and the defaults are used instead.
+
 ---@class rocq-tools.Config
 ---@field cmd string[]
 ---@field root_markers string[]
 ---@field server rocq-tools.internal.Server
 ---@field ui rocq-tools.internal.Ui
----@field keymaps table<string, string|false>
+---@field format { width: integer }
+---@field keymaps table<string, string|false>|false
 
 ---@class rocq-tools.internal.Server
 ---@field memory { limit: number }
@@ -66,6 +70,10 @@ local default_config = {
     },
     completion = { enable = false, unificationLimit = 100, algorithm = 1 },
     diagnostics = { full = false },
+  },
+
+  format = {
+    width = 80,
   },
 
   ui = {

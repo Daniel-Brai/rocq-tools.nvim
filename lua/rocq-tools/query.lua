@@ -52,15 +52,18 @@ end
 
 local function show_answer(entry)
   local lines, hls
+
   if entry.error then
     lines = vim.split(entry.error, '\n')
     hls = {}
+
     for i, l in ipairs(lines) do
       table.insert(hls, { line = i - 1, col = 0, end_col = #l, group = 'RocqMessageError' })
     end
   else
     lines, hls = render(entry.statement, float_width())
   end
+
   float.show {
     title = title(entry.kind) .. ': ' .. entry.pattern,
     lines = lines,
@@ -79,9 +82,11 @@ function M.run(kind, pattern, origin)
   if pattern == nil or pattern == '' then
     return
   end
+
   if kind == 'search' then
     return M.search(pattern, origin)
   end
+
   require('rocq-tools.lsp').query(kind, pattern, nil, function(err, result)
     vim.schedule(function()
       local entry = { kind = kind, pattern = pattern }
@@ -99,11 +104,14 @@ end
 ---Handles one `prover/searchResult` of a running search.
 function M.search_result(result)
   local search = searches[result.id]
+
   if not search then
     return
   end
+
   local item = { name = result.name, statement = result.statement }
   table.insert(search.results, item)
+
   if search.on_result then
     search.on_result(item)
   end
@@ -117,6 +125,7 @@ local function start_search(pattern, origin, on_result)
   next_id = next_id + 1
   local id = 'nvim-search-' .. next_id
   local search = { id = id, pattern = pattern, results = {}, on_result = on_result }
+
   searches = { [id] = search } -- older searches stop updating
   local sent = require('rocq-tools.lsp').query('search', pattern, id, function(err)
     if err then
@@ -125,10 +134,13 @@ local function start_search(pattern, origin, on_result)
       end)
     end
   end, origin)
+
   if not sent then
     return nil
   end
+
   remember { kind = 'search', pattern = pattern, results = search.results }
+
   return search
 end
 
@@ -145,18 +157,22 @@ end
 
 local function copy(text)
   vim.fn.setreg('"', text)
+
   if vim.fn.has('clipboard') == 1 then
     pcall(vim.fn.setreg, '+', text)
   end
+
   util.notify('Copied ' .. text)
 end
 
 -- Search without Telescope shows the results so far in a float.
 local function search_float(pattern, origin)
   local search = start_search(pattern, origin)
+
   if not search then
     return
   end
+
   vim.defer_fn(function()
     local lines, hls = {}, {}
     for _, r in ipairs(search.results) do
@@ -184,6 +200,7 @@ end
 local function entry_maker(item)
   local name = flat(item.name)
   local statement = flat(item.statement)
+
   return {
     value = item,
     ordinal = name,
@@ -198,6 +215,7 @@ end
 local function previewer()
   local previewers = require('telescope.previewers')
   local preview_ns = vim.api.nvim_create_namespace('rocq.query.preview')
+
   return previewers.new_buffer_previewer {
     title = 'Statement',
     define_preview = function(self, entry)
@@ -228,17 +246,21 @@ end
 ---@param origin? { buf: integer, row: integer, col: integer }
 function M.search(default, origin)
   origin = origin or require('rocq-tools.lsp').origin()
+
   if default == nil then
     default = util.cword()
   end
+
   if not has_telescope() then
     vim.ui.input({ prompt = 'Search: ', default = default }, function(input)
       if input and input ~= '' then
         search_float(input, origin)
       end
     end)
+
     return
   end
+
   local pickers = require('telescope.pickers')
   local finders = require('telescope.finders')
   local sorters = require('telescope.sorters')
@@ -259,6 +281,7 @@ function M.search(default, origin)
     if refresh_pending then
       return
     end
+
     refresh_pending = true
     vim.defer_fn(function()
       refresh_pending = false
@@ -270,15 +293,18 @@ function M.search(default, origin)
 
   local function launch(pattern)
     results = {}
+
     if pattern == '' then
       searches = {}
       refresh()
       return
     end
+
     start_search(pattern, origin, function(item)
       table.insert(results, item)
       refresh()
     end)
+
     refresh()
   end
 
@@ -293,6 +319,7 @@ function M.search(default, origin)
     return function(prompt_buf)
       local name = selected_name()
       actions.close(prompt_buf)
+
       if name then
         M.run(kind, name, origin)
       end
@@ -364,12 +391,15 @@ end
 ---@param default? string
 function M.prompt(kind, default)
   local origin = require('rocq-tools.lsp').origin()
+
   if default == nil then
     default = util.cword()
   end
+
   if kind == 'search' then
     return M.search(default, origin)
   end
+
   vim.ui.input({ prompt = title(kind) .. ': ', default = default }, function(input)
     if input and input ~= '' then
       M.run(kind, input, origin)
@@ -399,13 +429,17 @@ local function history_text(entry)
   if entry.error then
     return entry.error
   end
+
   if entry.statement then
     return pp.to_string(entry.statement)
   end
+
   local out = {}
+
   for _, r in ipairs(entry.results or {}) do
     table.insert(out, flat(r.name) .. ' : ' .. flat(r.statement))
   end
+
   return table.concat(out, '\n')
 end
 
@@ -417,6 +451,7 @@ function M.pick_history()
     util.notify('No queries yet')
     return
   end
+
   local function open(entry)
     if entry.kind == 'search' then
       M.search(entry.pattern)
@@ -424,6 +459,7 @@ function M.pick_history()
       show_answer(entry)
     end
   end
+
   if not has_telescope() then
     vim.ui.select(M.history, {
       prompt = 'Rocq queries',
@@ -435,14 +471,17 @@ function M.pick_history()
         open(entry)
       end
     end)
+
     return
   end
+
   local pickers = require('telescope.pickers')
   local finders = require('telescope.finders')
   local conf = require('telescope.config').values
   local previewers = require('telescope.previewers')
   local actions = require('telescope.actions')
   local action_state = require('telescope.actions.state')
+
   pickers
     .new({}, {
       prompt_title = 'Rocq Queries',

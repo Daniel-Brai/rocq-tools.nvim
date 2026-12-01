@@ -9,6 +9,7 @@ end
 
 local buf = vim.api.nvim_get_current_buf()
 local config = require('rocq-tools.config.internal')
+require('rocq-tools.settings').load()
 
 vim.bo[buf].commentstring = '(* %s *)'
 vim.bo[buf].comments = 's1:(*,mb:*,ex:*)'
@@ -32,7 +33,7 @@ local highlights = require('rocq-tools.highlights')
 highlights.define_colors()
 
 require('rocq-tools.lsp').enable()
-require('rocq-tools.fix').enable()
+require('rocq-tools.helper').enable()
 require('rocq-tools.commands').buffer_keymaps(buf)
 require('rocq-tools.winbar').attach(vim.api.nvim_get_current_win())
 
@@ -40,7 +41,7 @@ local group = vim.api.nvim_create_augroup('rocq-tools.buf.' .. buf, { clear = tr
 
 vim.api.nvim_create_autocmd('CursorMoved', {
   group = group,
-  buffer = buf,
+  buf = buf,
   callback = function()
     require('rocq-tools.lsp').cursor_moved(buf)
   end,
@@ -48,7 +49,7 @@ vim.api.nvim_create_autocmd('CursorMoved', {
 
 vim.api.nvim_create_autocmd('BufWinEnter', {
   group = group,
-  buffer = buf,
+  buf = buf,
   callback = function()
     highlights.apply(buf)
   end,
