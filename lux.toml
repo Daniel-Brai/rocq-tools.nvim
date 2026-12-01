@@ -1,0 +1,24 @@
+package = "rocq-tools.nvim"
+version = "0.1.0"
+lua = "==5.1"
+
+[source]
+url = "https://github.com/Daniel-Brai/$(PACKAGE)/archive/refs/tags/v$(VERSION).zip"
+dev = "git+https://github.com/Daniel-Brai/$(PACKAGE).git"
+
+[description]
+summary = "🐓 Supercharge your Rocq experience in Neovim. Goals panel, stepping, queries, builds and tests on top of vsrocqtop."
+labels = [ "neovim", "nvim", "plugin", "rocq", "coq", "proof-assistant", "lsp", "vsrocq" ]
+license = "MIT"
+
+[build]
+type = "builtin"
+copy_directories = [
+  "doc",
+  "ftplugin",
+  "plugin",
+  "syntax",
+]
+
+[test]
+type = "busted-nlua"

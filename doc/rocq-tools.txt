@@ -1,0 +1,409 @@
+*rocq-tools.txt*          The Rocq Prover in Neovim
+
+==============================================================================
+Table of Contents                                       *rocq-tools.contents*
+
+Introduction ············································ |rocq-tools.intro|
+Commands ··················································· |rocq-tools|
+Keys ················································· |rocq-tools.keys|
+Goals panel ········································· |rocq-tools.goals|
+Queries ············································· |rocq-tools.query|
+Building and testing ································ |rocq-tools.build|
+New projects ······································ |rocq-tools.project|
+Configuration ······································ |rocq-tools.config|
+Highlights ····································· |rocq-tools.highlights|
+Status line ········································ |rocq-tools.status|
+Lua API ············································· |rocq-tools.api|
+
+==============================================================================
+Introduction                                               *rocq-tools.intro*
+
+rocq-tools brings the Rocq Prover to Neovim with vsrocqtop.
+
+You get the goals panel, step by step checking, queries, quick fixes,
+building and testing.
+
+It's a filetype plugin and needs no `setup` call.
+
+See |rocq-tools.config| to change how it works.
+
+Requirements:
+  - Neovim 0.12 or newer
+  - vsrocqtop, from `opam install vsrocq-language-server`
+  - rocq, from `opam install rocq-prover`
+  - telescope.nvim for the live search, optional
+  - dune or make to build projects, optional
+
+Files ending in `.v` get the `rocq` filetype when they sit in a project with
+a `_RocqProject` or `_CoqProject`, or when they start like Rocq source.
+
+Run |:checkhealth| `rocq-tools` to see what's missing.
+
+==============================================================================
+Commands                                                         *rocq-tools*
+
+                                                                       *:Rocq*
+:Rocq                   Opens a picker with every subcommand.
+
+Checking ~
+
+:Rocq stepForward       Check the next sentence.
+:Rocq stepBackward      Undo the last checked sentence.
+:Rocq interpretToPoint  Check up to the cursor.
+:Rocq interpretToEnd    Check the whole file.
+:Rocq interrupt         Stop checking.
+:Rocq reset             Reset Rocq for this file.
+:Rocq mode              Switch between manual and continuous checking.
+                        Continuous mode checks up to the cursor as it moves.
+:Rocq goals             Show or hide the goals panel.
+
+Queries ~
+
+:Rocq search {pattern}  Live search in Telescope.
+:Rocq about {name}      About a name.
+:Rocq check {term}      Type of a term.
+:Rocq locate {name}     Where a name comes from.
+:Rocq print {name}      Definition of a name.
+:Rocq query             Pick the kind of query.
+:Rocq queries           Earlier queries and their answers.
+
+A query without an argument asks for one.
+
+The word under the cursor is the default.
+
+Navigation and fixes ~
+
+:Rocq proofs            Jump to a proof.
+:Rocq steps             Jump to a proof step.
+:Rocq fix               Quick fixes vsrocqtop suggests on this line.
+                        They also show up in |vim.lsp.buf.code_action()|.
+
+Projects ~
+
+:Rocq build             Build the project.
+                        Errors go to the |quickfix| list.
+:Rocq compile           Compile this file.
+:Rocq test              Run the tests and list what's still admitted.
+:Rocq clean             Remove build output.
+:Rocq admitted          List Admitted, admit and axioms in the quickfix list.
+:Rocq buildLog          Output of the last build.
+:Rocq new {name} {kind} Create a project.
+                        {kind} is `make` or `dune`, `make` by default.
+
+Troubleshooting ~
+
+:Rocq settings          Change settings.
+                        Changes are kept across sessions.
+:Rocq setup             Versions and paths.
+:Rocq log               Debug messages from vsrocqtop.
+:Rocq lspLog            The Neovim LSP log.
+:Rocq documentState     What vsrocqtop knows about this file.
+:Rocq start             Start vsrocqtop.
+:Rocq stop              Stop vsrocqtop.
+:Rocq restart           Restart vsrocqtop.
+:Rocq manual            Open the Rocq reference manual.
+:Rocq help              Open this help.
+
+==============================================================================
+Keys                                                        *rocq-tools.keys*
+
+These are set in .v buffers.
+
+Change or drop them with the `keymaps` table in |rocq-tools.config|.
+
+  <M-Down>     Step forward. Also works in the goals panel and in insert mode.
+  <M-Up>       Step backward.
+  <M-Right>    Interpret to point.
+  <M-End>      Interpret to end.
+  <C-M-a>      About.
+  <C-M-k>      Search.
+  <C-M-c>      Check.
+  <C-M-l>      Locate.
+  <C-M-p>      Print.
+  <leader>rg   Show or hide the goals panel.
+  <leader>rq   Pick a query.
+  <leader>rh   Earlier queries.
+  <leader>ri   Interrupt.
+  <leader>rr   Reset.
+  <leader>rm   Manual or continuous checking.
+  <leader>ro   Jump to a proof.
+  <leader>rf   Quick fixes.
+  <leader>rs   Settings.
+  <leader>rb   Build.
+  <leader>rc   Compile this file.
+  <leader>rt   Test.
+  <leader>ra   Admitted.
+
+The query keys work in visual mode too and use the selected text.
+
+The winbar of a .v window has buttons for the same actions.
+
+The right-click menu has Interpret to point, Check, Print, Search, Locate and
+About.
+
+==============================================================================
+Goals panel                                                *rocq-tools.goals*
+
+The panel opens beside the editor the first time Rocq shows a proof state.
+
+Set `server.goals.auto` to false to open it yourself.
+
+The Proof section has Main, Shelved and Given up tabs.
+
+Each goal folds and shows its hypotheses over a line with the conclusion
+under it.
+
+A finished subproof lists the next unfocused goals.
+
+The Messages section shows what Rocq printed, colored by severity.
+
+Terms deeper than `server.goals.maxDepth` show as `[...]`.
+
+Keys in the panel:
+
+  <CR> za o    Fold or unfold the section or goal, or pick a tab.
+  c            Show or hide the goal's hypotheses.
+  C            Show or hide all hypotheses.
+  zM zR        Fold or unfold all goals.
+  <Tab>        Next tab.
+  <S-Tab>      Previous tab.
+  ]g [g        Next or previous goal.
+  E            Show [...] in full.
+  + -          More or less depth before [...].
+  y            Yank the goal or message as text.
+  s            Settings.
+  ?            Help.
+  q            Close.
+
+The stepping keys work in the panel too.
+
+==============================================================================
+Queries                                                    *rocq-tools.query*
+
+Search opens a live Telescope picker.
+
+Results stream in as you type and the preview shows the statement.
+
+Keys in the search picker:
+
+  <CR>         Copy the name.
+  <C-y>        Insert the name at the cursor.
+  <C-p>        Print it.
+  <C-a>        About it.
+  <C-l>        Locate it.
+  <C-t>        Check it.
+
+About, Check, Locate and Print answer in a float in the middle of the screen.
+
+Press `y` in the float to copy the answer and `q` to close it.
+
+|:Rocq| `queries` lists earlier answers.
+
+Search results show in a float when Telescope isn't installed.
+
+==============================================================================
+Building and testing                                       *rocq-tools.build*
+
+rocq-tools works out how a project builds from the files at its root.
+
+  dune     A `dune-project` that uses rocq or coq.
+           Build runs `dune build` and test runs `dune build` then `dune test`.
+  make     A `_RocqProject` or `_CoqProject`.
+           The project's own Makefile is used if there is one.
+           Otherwise `rocq makefile` writes `Makefile.rocq` first.
+           Test runs `make test` when the Makefile has that target.
+  file     A file outside any project.
+           Build and test run `rocq compile` on it.
+
+Errors and warnings go to the |quickfix| list.
+
+A test run that passes also lists what's still admitted.
+
+Build output is kept for |:Rocq| `buildLog`.
+
+vsrocqtop loads the `.vo` files of other files in the project.
+
+Build the project after changing a file that others import.
+
+==============================================================================
+New projects                                             *rocq-tools.project*
+
+|:Rocq| `new {name} {kind}` writes a project in the working directory.
+
+It has a theory in `theories/`, a test in `tests/` and a `.gitignore`.
+
+A `make` project gets a `_RocqProject` and a Makefile with `all`, `test` and
+`clean`.
+
+A `dune` project gets a `dune-project` and `dune` files.
+
+Its tests run with `dune test`.
+
+Tests are Rocq files whose proofs must check.
+
+==============================================================================
+Configuration                                             *rocq-tools.config*
+
+Set `vim.g.rocq_tools` before the first .v buffer opens.
+
+It can also be a function that returns the table.
+>lua
+    ---@type rocq-tools.Opts
+    vim.g.rocq_tools = {
+      server = {
+        proof = { mode = 1 },
+        goals = { display = 'Tabs' },
+      },
+      ui = {
+        position = 'right',
+        size = 0.4,
+      },
+      keymaps = {
+        search = '<leader>r/',
+        admitted = false,
+      },
+    }
+<
+The `server` table goes to vsrocqtop as is.
+
+Client fields this plugin doesn't set, like `on_attach`, can go in
+|vim.lsp.config()| under the name `vsrocq`.
+
+The plugin's own fields win, so the nvim-lspconfig `vsrocq` config can't
+point the server at the wrong filetype.
+
+rocq-tools.Opts                                             *rocq-tools.Opts*
+
+    Fields: ~
+        {cmd}?           (string[])  Command that starts the server.
+                                     Default `{ 'vsrocqtop' }`.
+        {root_markers}?  (string[])  Files that mark a project root.
+        {server}?        (table)     Settings sent to vsrocqtop.
+        {ui}?            (table)     How the plugin looks.
+        {keymaps}?       (table)     Buffer keys. `false` drops one.
+
+server ~
+
+    memory.limit                   Memory in GB over which saved documents
+                                   drop their state. Default 4.
+    interrupt.preempt              Hover and queries interrupt checking.
+                                   Default false.
+    goals.auto                     Open the goals panel by itself.
+                                   Default true.
+    goals.display                  `'List'` or `'Tabs'` for several goals.
+                                   Default `'List'`.
+    goals.messages.full            Errors and warnings in the panel's
+                                   messages. Default true.
+    goals.maxDepth                 Depth before `[...]`. Default 17.
+    proof.mode                     0 is manual, 1 is continuous.
+                                   Default 0.
+    proof.pointInterpretationMode  0 stops at the cursor, 1 at the next
+                                   sentence. Default 0.
+    proof.cursor.sticky            Move the cursor when stepping.
+                                   Default true.
+    proof.delegation               `'None'`, `'Skip'` or `'Delegate'`.
+                                   Default `'None'`.
+    proof.workers                  Workers for delegated proofs. Default 1.
+    proof.block                    Stop at the first error. Default true.
+    proof['display-buttons']       Buttons in the winbar. Default true.
+    completion.enable              Completion from vsrocqtop.
+                                   Default false.
+    completion.unificationLimit    Theorems tried for completion.
+                                   Default 100.
+    completion.algorithm           0 or 1, the ranking. Default 1.
+    diagnostics.full               Info messages as diagnostics too.
+                                   Default false.
+
+ui ~
+
+    position             `'right'`, `'left'`, `'top'` or `'bottom'`.
+                         Default `'right'`.
+    size                 A fraction of the editor, or columns or rows when
+                         above 1. Default 0.4.
+    focus                Move into the panel when it opens. Default false.
+    goals_open           `'all'` or `'first'`, the goals that start open.
+                         Default `'all'`.
+    highlight_processed  Color checked text. `'auto'` does it in manual
+                         mode only. Default `'auto'`.
+    signs                Mark checked lines in the sign column.
+                         Default true.
+    sign_text            Default `'▎'`.
+    error_flash          Flash the sentence that stopped checking.
+                         Default true.
+    lsp_folding          Fold with the server's folding ranges.
+                         Default true.
+
+==============================================================================
+Highlights                                            *rocq-tools.highlights*
+
+Every group is set with `default`, so a colorscheme or your config wins.
+
+  RocqProcessed        Checked text.
+  RocqProcessing       Text being checked.
+  RocqPrepared         Text queued for checking.
+  RocqProcessedSign    The sign column bar on checked lines.
+  RocqErrorFlash1..10  Steps of the red flash.
+  RocqGoalHeader       Goal titles in the panel.
+  RocqGoalSeparator    The line between hypotheses and conclusion.
+  RocqTab              Panel tabs.
+  RocqTabActive        The current tab.
+  RocqMessageError     Error messages. Also Warning, Info and Hint.
+  RocqQueryName        Names in search results.
+  RocqEllipsis         `[...]`.
+
+Pretty printed terms use a group per Rocq tag.
+
+`constr.variable` becomes `RocqConstrVariable` and `diff.added` becomes
+`RocqDiffAdded`.
+
+==============================================================================
+Status line                                                *rocq-tools.status*
+
+`require('rocq-tools').statusline()` returns text like this in .v buffers.
+>
+    vsrocq-language-server 2.5.0, rocq 9.2 [Manual]
+<
+A spinner leads it while the server checks.
+
+It's empty in other buffers.
+
+With lualine:
+>lua
+    lualine_x = {
+      { function() return require('rocq-tools').statusline() end },
+    }
+<
+==============================================================================
+Lua API                                                       *rocq-tools.api*
+
+rocq-tools.step_forward()                       *rocq-tools.step_forward()*
+    Check the next sentence.
+
+rocq-tools.step_backward()                     *rocq-tools.step_backward()*
+    Undo the last checked sentence.
+
+rocq-tools.interpret_to_point()           *rocq-tools.interpret_to_point()*
+    Check up to the cursor.
+
+rocq-tools.interpret_to_end()               *rocq-tools.interpret_to_end()*
+    Check the whole file.
+
+rocq-tools.toggle_goals()                       *rocq-tools.toggle_goals()*
+    Show or hide the goals panel.
+
+rocq-tools.query({kind}, {pattern})                    *rocq-tools.query()*
+    Run a query.
+
+    Parameters: ~
+        {kind}     (`'search'|'about'|'check'|'locate'|'print'`)
+        {pattern}  (string)
+
+rocq-tools.statusline()                           *rocq-tools.statusline()*
+    Text for a status line.
+
+    It's empty outside .v buffers.
+
+    Returns: ~
+        (string)
+
+vim:tw=78:ts=8:noet:ft=help:norl:

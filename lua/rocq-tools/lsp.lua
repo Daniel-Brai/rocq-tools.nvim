@@ -1,0 +1,340 @@
+---@mod rocq-tools.lsp vsrocqtop client
+---
+---@brief [[
+---Registers vsrocqtop with |vim.lsp.config()| as `vsrocq` and handles its `prover/*` messages.
+---@brief ]]
+
+local config = require('rocq-tools.config.internal')
+local util = require('rocq-tools.util')
+
+local M = {}
+
+M.NAME = 'vsrocq'
+
+---Debug messages from the server, shown by `:Rocq log`.
+---@type string[]
+M.log = {}
+
+local function push_log(line)
+  table.insert(M.log, os.date('%H:%M:%S ') .. line)
+
+  if #M.log > 2000 then
+    table.remove(M.log, 1)
+  end
+end
+
+---@param buf? integer
+---@return vim.lsp.Client|nil
+function M.client(buf)
+  buf = buf or vim.api.nvim_get_current_buf()
+  return vim.lsp.get_clients({ bufnr = buf, name = M.NAME })[1]
+end
+
+---@return vim.lsp.Client|nil
+function M.any_client()
+  return vim.lsp.get_clients({ name = M.NAME })[1]
+end
+
+---@type table<string, lsp.Handler>
+local handlers = {
+  ['prover/updateHighlights'] = function(_, result)
+    require('rocq-tools.highlights').update(result)
+    require('rocq-tools.status').refresh()
+  end,
+
+  ['prover/proofView'] = function(_, result)
+    require('rocq-tools.goals').show(result)
+  end,
+
+  ['prover/moveCursor'] = function(_, result, ctx)
+    local proof = config.server.proof
+    if not (proof.cursor.sticky or proof.mode == 1) then
+      return
+    end
+
+    local buf = util.buf_for_uri(result.uri)
+    if not buf then
+      return
+    end
+
+    local client = vim.lsp.get_client_by_id(ctx.client_id)
+    local enc = client and client.offset_encoding
+    local row, col = util.to_byte(buf, result.range['end'], enc)
+    for _, win in ipairs(util.wins_of(buf)) do
+      pcall(vim.api.nvim_win_set_cursor, win, { row + 1, col })
+    end
+  end,
+
+  ['prover/blockOnError'] = function(_, result)
+    require('rocq-tools.highlights').flash_error(result.uri, result.range)
+  end,
+
+  ['prover/searchResult'] = function(_, result)
+    require('rocq-tools.query').search_result(result)
+  end,
+
+  ['prover/debugMessage'] = function(_, result)
+    push_log(tostring(result.message))
+  end,
+}
+
+local function capabilities()
+  local caps = vim.lsp.protocol.make_client_capabilities()
+
+  local ok, cmp = pcall(require, 'cmp_nvim_lsp')
+  if ok then
+    caps = vim.tbl_deep_extend('force', caps, cmp.default_capabilities())
+  end
+
+  return caps
+end
+
+---Registers the `vsrocq` config and enables it for rocq buffers.
+---
+---Fields we don't set, like `on_attach`, can come from `vim.lsp.config('vsrocq', ...)`.
+function M.enable()
+  if M.enabled then
+    return
+  end
+  M.enabled = true
+
+  local ours = {
+    cmd = config.cmd,
+    filetypes = { 'rocq' },
+    root_markers = config.root_markers,
+    init_options = config.server,
+    settings = { vsrocq = config.server },
+    capabilities = capabilities(),
+    handlers = handlers,
+    -- Edits must reach the server before the next step command.
+    flags = { debounce_text_changes = 0 },
+    on_init = function(client)
+      require('rocq-tools.status').on_init(client)
+    end,
+    on_exit = vim.schedule_wrap(function()
+      require('rocq-tools.highlights').clear_all()
+      require('rocq-tools.status').refresh()
+    end),
+  }
+
+  -- nvim-lspconfig ships a vsrocq config for the `coq` filetype.
+  -- Our fields win so the server attaches to rocq buffers.
+  local others = vim.lsp.config[M.NAME] or {}
+  vim.lsp.config(M.NAME, vim.tbl_deep_extend('force', others, ours))
+
+  if vim.fn.executable(config.cmd[1]) == 0 then
+    util.notify(
+      config.cmd[1] .. ' is not on PATH. Install it with `opam install vsrocq-language-server`.',
+      vim.log.levels.ERROR
+    )
+    return
+  end
+
+  vim.lsp.enable(M.NAME)
+end
+
+function M.start()
+  M.enabled = false
+  M.enable()
+end
+
+function M.stop()
+  vim.lsp.enable(M.NAME, false)
+end
+
+function M.restart()
+  M.stop()
+
+  vim.defer_fn(function()
+    vim.lsp.enable(M.NAME)
+  end, 500)
+end
+
+---Sends the current settings to every running server.
+function M.push_settings()
+  for _, client in ipairs(vim.lsp.get_clients { name = M.NAME }) do
+    client.settings = { vsrocq = config.server }
+    client:notify('workspace/didChangeConfiguration', { settings = config.server })
+  end
+end
+
+---The rocq buffer to act on.
+---
+---That's the current buffer, or the one the goals panel belongs to, or one in a visible window.
+---@return integer|nil
+function M.target_buf()
+  local buf = vim.api.nvim_get_current_buf()
+  if util.is_rocq(buf) then
+    return buf
+  end
+
+  local last = require('rocq-tools.goals').source_buf()
+  if last and util.is_rocq(last) then
+    return last
+  end
+
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local b = vim.api.nvim_win_get_buf(win)
+    if util.is_rocq(b) then
+      return b
+    end
+  end
+end
+
+---Sends one of vsrocqtop's own requests.
+---
+---The client's types only list standard LSP methods, so this is the one place that says otherwise.
+---@param client vim.lsp.Client
+---@param method string
+---@param params table
+---@param handler lsp.Handler
+---@param buf integer
+local function request(client, method, params, handler, buf)
+  ---@diagnostic disable-next-line: param-type-mismatch
+  client:request(method, params, handler, buf)
+end
+
+---@param buf integer
+---@return lsp.VersionedTextDocumentIdentifier
+local function versioned(buf)
+  -- Same version the client sent in didOpen and didChange. It isn't changedtick.
+  return { uri = vim.uri_from_bufnr(buf), version = vim.lsp.util.buf_versions[buf] }
+end
+
+---@param fn fun(client: vim.lsp.Client, buf: integer)
+local function with_client(fn)
+  local buf = M.target_buf()
+  if not buf then
+    util.notify('No Rocq buffer', vim.log.levels.WARN)
+    return
+  end
+
+  local client = M.client(buf)
+  if not client then
+    util.notify('vsrocqtop is not running for this buffer', vim.log.levels.WARN)
+    return
+  end
+
+  return fn(client, buf)
+end
+
+---The rocq buffer and cursor a query or step runs at.
+---@return { buf: integer, row: integer, col: integer }|nil
+function M.origin()
+  local buf = M.target_buf()
+  if not buf then
+    return nil
+  end
+
+  local win = vim.api.nvim_get_current_win()
+  if vim.api.nvim_win_get_buf(win) ~= buf then
+    win = util.wins_of(buf)[1] or win
+  end
+
+  local cursor = vim.api.nvim_win_get_cursor(win)
+  return { buf = buf, row = cursor[1] - 1, col = cursor[2] }
+end
+
+---@param method string
+---@param with_position? boolean
+local function step(method, with_position)
+  return function()
+    with_client(function(client, buf)
+      local params = { textDocument = versioned(buf) }
+
+      if with_position then
+        local origin = M.origin()
+        if not origin then
+          return
+        end
+        params.position = util.to_lsp(buf, origin.row, origin.col, client.offset_encoding)
+      end
+
+      client:notify(method, params)
+    end)
+  end
+end
+
+M.step_forward = step('prover/stepForward')
+M.step_backward = step('prover/stepBackward')
+M.interpret_to_point = step('prover/interpretToPoint', true)
+M.interpret_to_end = step('prover/interpretToEnd')
+M.interrupt = step('prover/interrupt')
+
+function M.reset()
+  with_client(function(client, buf)
+    local params = { textDocument = { uri = vim.uri_from_bufnr(buf) } }
+
+    request(client, 'prover/resetRocq', params, function(err)
+      if err then
+        util.notify('Reset failed: ' .. err.message, vim.log.levels.ERROR)
+        return
+      end
+      require('rocq-tools.goals').reset()
+    end, buf)
+  end)
+end
+
+---Interprets to the cursor when it moves, in continuous mode.
+---@param buf integer
+function M.cursor_moved(buf)
+  if config.server.proof.mode == 1 and M.client(buf) then
+    M.interpret_to_point()
+  end
+end
+
+---Sends a query about `pattern`.
+---
+---Search results don't come back in the response.
+---
+---They arrive one by one as `prover/searchResult` notifications tagged with `id`.
+---@param kind rocq-tools.QueryKind
+---@param pattern string
+---@param id string|nil
+---@param callback fun(err: lsp.ResponseError|nil, result: any)
+---@param origin? { buf: integer, row: integer, col: integer } Defaults to the cursor.
+---@return boolean|nil sent
+function M.query(kind, pattern, id, callback, origin)
+  origin = origin or M.origin()
+  if not origin or not vim.api.nvim_buf_is_valid(origin.buf) then
+    util.notify('No Rocq buffer', vim.log.levels.WARN)
+    return nil
+  end
+
+  local buf = origin.buf
+  local client = M.client(buf)
+  if not client then
+    util.notify('vsrocqtop is not running for this buffer', vim.log.levels.WARN)
+    return nil
+  end
+
+  local params = {
+    textDocument = versioned(buf),
+    pattern = pattern,
+    position = util.to_lsp(buf, origin.row, origin.col, client.offset_encoding),
+    id = id,
+  }
+  request(client, 'prover/' .. kind, params, callback, buf)
+
+  return true
+end
+
+---@param callback fun(err: lsp.ResponseError|nil, result: { document: string }|nil)
+function M.document_state(callback)
+  with_client(function(client, buf)
+    request(client, 'prover/documentState', { textDocument = { uri = vim.uri_from_bufnr(buf) } }, callback, buf)
+  end)
+end
+
+---@param callback fun(err: lsp.ResponseError|nil, result: table|nil, buf: integer, client: vim.lsp.Client)
+function M.document_proofs(callback)
+  with_client(function(client, buf)
+    local params = { textDocument = { uri = vim.uri_from_bufnr(buf) } }
+
+    request(client, 'prover/documentProofs', params, function(err, result)
+      callback(err, result, buf, client)
+    end, buf)
+  end)
+end
+
+return M

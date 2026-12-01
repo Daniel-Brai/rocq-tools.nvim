@@ -1,0 +1,10 @@
+/luarocks
+/lua_modules
+/.luarocks
+/.lux
+/doc/tags
+*.vo
+*.vok
+*.vos
+*.glob
+.*.aux
