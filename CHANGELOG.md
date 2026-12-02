@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.2.1...v0.3.0) (2026-12-02)
+
+
+### Features
+
+* keyword docs on K, a new winbar and screenshots ([b1d212e](https://github.com/Daniel-Brai/rocq-tools.nvim/commit/b1d212efa1a2980deda8d3ad5d6eb1a378bd9ab8))
+
 ## [0.2.1](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.2.0...v0.2.1) (2026-12-01)
 
 
