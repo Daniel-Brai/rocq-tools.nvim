@@ -320,7 +320,6 @@ local function when_ready(fn)
   end
 end
 
-
 ---The rocq buffer and cursor a query or step runs at.
 ---@return { buf: integer, row: integer, col: integer }|nil
 function M.origin()
