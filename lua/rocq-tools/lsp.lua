@@ -5,6 +5,10 @@
 ---
 ---It sends the stepping requests and the About, Check, Locate, Print and Search queries.
 ---
+---Steps wait until vsrocqtop has read a file it just opened, since it drops the ones before.
+---
+---Queries run in the state at the end of the cursor's line.
+---
 ---The plugin's fields win over other `vsrocq` configs, so the server attaches to rocq buffers.
 ---@brief ]]
 
@@ -39,11 +43,53 @@ function M.any_client()
   return vim.lsp.get_clients({ name = M.NAME })[1]
 end
 
+-- Buffers vsrocqtop has read. It drops steps that come while it still parses a file it just opened.
+local ready = {} ---@type table<string, boolean>
+-- Steps waiting for that, keyed by uri
+local waiting = {} ---@type table<string, fun()[]>
+
+-- Sends the steps that waited for the server.
+-- The first highlights can come before parsing ends, so when nothing has started a moment later
+-- the server dropped them and they go again. An accepted step shows up as running at once.
+local function flush(uri, tries)
+  local queued = waiting[uri]
+  waiting[uri] = nil
+
+  if not queued then
+    return
+  end
+
+  for _, fn in ipairs(queued) do
+    fn()
+  end
+
+  tries = tries or 0
+
+  if tries >= 10 then
+    return
+  end
+
+  vim.defer_fn(function()
+    if not require('rocq-tools.highlights').started(uri) and waiting[uri] == nil then
+      waiting[uri] = queued
+      flush(uri, tries + 1)
+    end
+  end, 300)
+end
+
 ---@type table<string, lsp.Handler>
 local handlers = {
   ['prover/updateHighlights'] = function(_, result)
     require('rocq-tools.highlights').update(result)
     require('rocq-tools.status').refresh()
+    require('rocq-tools.goals').checked_changed(result.uri)
+
+    if not ready[result.uri] then
+      ready[result.uri] = true
+      vim.schedule(function()
+        flush(result.uri)
+      end)
+    end
   end,
 
   ['prover/proofView'] = function(_, result)
@@ -118,6 +164,7 @@ function M.enable()
       require('rocq-tools.status').on_init(client)
     end,
     on_exit = vim.schedule_wrap(function()
+      ready = {}
       require('rocq-tools.highlights').clear_all()
       require('rocq-tools.status').refresh()
     end),
@@ -229,6 +276,51 @@ local function with_client(fn)
   return fn(client, buf)
 end
 
+---Runs `fn` once vsrocqtop has read the buffer, right away when it has.
+---
+---Steps sent while the server is still starting or reading the file would be lost.
+---@param fn fun(client: vim.lsp.Client, buf: integer)
+local function when_ready(fn)
+  local buf = M.target_buf()
+
+  if not buf then
+    util.notify('No Rocq buffer', vim.log.levels.WARN)
+    return
+  end
+
+  local uri = vim.uri_from_bufnr(buf)
+  local client = M.client(buf)
+
+  if client and ready[uri] then
+    return fn(client, buf)
+  end
+
+  if not client and not vim.lsp.is_enabled(M.NAME) then
+    util.notify('vsrocqtop is not running for this buffer', vim.log.levels.WARN)
+    return
+  end
+
+  local first = waiting[uri] == nil
+  waiting[uri] = waiting[uri] or {}
+
+  table.insert(waiting[uri], function()
+    local c = M.client(buf)
+    if c and vim.api.nvim_buf_is_valid(buf) then
+      fn(c, buf)
+    end
+  end)
+
+  if first then
+    vim.defer_fn(function()
+      if waiting[uri] then
+        waiting[uri] = nil
+        util.notify('vsrocqtop is still reading the file, try again in a moment', vim.log.levels.WARN)
+      end
+    end, 15000)
+  end
+end
+
+
 ---The rocq buffer and cursor a query or step runs at.
 ---@return { buf: integer, row: integer, col: integer }|nil
 function M.origin()
@@ -253,7 +345,7 @@ end
 ---@param with_position? boolean
 local function step(method, with_position)
   return function()
-    with_client(function(client, buf)
+    when_ready(function(client, buf)
       local params = { textDocument = versioned(buf) }
 
       if with_position then
@@ -261,7 +353,18 @@ local function step(method, with_position)
         if not origin then
           return
         end
-        params.position = util.to_lsp(buf, origin.row, origin.col, client.offset_encoding)
+        local col = origin.col
+
+        -- In normal mode the cursor sits on a character, so a `Qed.` under it counts as reached.
+        -- Insert mode puts the cursor between characters and needs no change.
+        if vim.api.nvim_get_mode().mode:sub(1, 1) ~= 'i' then
+          local line = vim.api.nvim_buf_get_lines(buf, origin.row, origin.row + 1, false)[1] or ''
+          if col < #line then
+            col = col + 1 + vim.str_utf_end(line, col + 1)
+          end
+        end
+
+        params.position = util.to_lsp(buf, origin.row, col, client.offset_encoding)
       end
 
       client:notify(method, params)
@@ -323,10 +426,14 @@ function M.query(kind, pattern, id, callback, origin)
     return nil
   end
 
+  -- vsrocqtop answers in the state before the sentence at `position`.
+  -- The end of the line counts the sentence the cursor is on, like the `Qed.` you just wrote.
+  local line = vim.api.nvim_buf_get_lines(buf, origin.row, origin.row + 1, false)[1] or ''
+
   local params = {
     textDocument = versioned(buf),
     pattern = pattern,
-    position = util.to_lsp(buf, origin.row, origin.col, client.offset_encoding),
+    position = util.to_lsp(buf, origin.row, #line, client.offset_encoding),
     id = id,
   }
   request(client, 'prover/' .. kind, params, callback, buf)

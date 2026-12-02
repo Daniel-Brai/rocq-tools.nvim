@@ -28,6 +28,8 @@
 </div>
 <!-- markdownlint-restore -->
 
+https://github.com/user-attachments/assets/e733afec-4ce3-4fd0-b554-c94bb9951f59
+
 > [!NOTE]
 >
 > - Just works. No need to call `setup`.
@@ -136,16 +138,20 @@ See `:h rocq-tools.keys` for the rest, and the `keymaps` table to change them.
     <b>Goals panel</b>
   </summary>
 
-The panel opens beside your code the first time Rocq shows a proof state.
-It has the Main, Shelved and Given up goals in tabs, and the messages Rocq printed below.
+<img src="media/goals-panel.png" alt="The goals panel beside a proof, with two goals after induction" />
 
-Each goal folds with `<CR>`. `c` hides its hypotheses and `C` hides them all.
-`]g` and `[g` move between goals and `<Tab>` switches tabs.
+The panel opens next to your code as soon as Rocq has a proof state to show.
+Main, Shelved and Given up goals sit in tabs and whatever Rocq printed sits underneath.
 
-When a subproof is done the panel says so and lists the unfocused goals you can bullet into next.
-Deep terms show as `[...]`. `E` shows them in full and `+` or `-` changes the depth.
+`<CR>` folds a goal. `c` hides its hypotheses and `C` hides them all.
+`]g` and `[g` jump between goals and `<Tab>` switches tabs.
 
-Set `server.goals.display = 'Tabs'` to see one goal at a time.
+Finish a subproof and the panel tells you, along with the goals still waiting for a bullet.
+Deep terms show up as `[...]`. Press `E` to see them in full or `+` and `-` to change the depth.
+
+Change a sentence the goals came from and the panel clears until you step again, so it never shows goals that are out of date.
+
+Set `server.goals.display = 'Tabs'` if you'd rather see one goal at a time.
 </details>
 
 <details>
@@ -153,14 +159,32 @@ Set `server.goals.display = 'Tabs'` to see one goal at a time.
     <b>Stepping and checking</b>
   </summary>
 
-Step forward and back a sentence at a time, check up to the cursor or check the whole file.
-The checked part of the buffer is shaded green with a bar in the sign column.
-When checking stops at an error, the failing sentence flashes red and the cursor moves to it.
+<img src="media/stepping-error.png" alt="A failed rewrite underlined in red, with the error chip in the winbar" />
 
-`:Rocq mode` switches to continuous checking, which follows your cursor as it moves.
-`:Rocq interrupt` stops a long proof search and `:Rocq reset` starts the file over.
+Step forward or back one sentence, check up to the cursor or check the whole file.
+Checking up to the cursor includes the sentence it sits on, so with the cursor on a `Qed.` the proof gets closed.
+Checked code gets a green background and a bar in the sign column.
+An error stops checking right there, and the sentence flashes red with the cursor on it.
 
-The winbar has buttons for all of it, and the status line shows the mode and a spinner while Rocq works.
+`:Rocq mode` turns on continuous checking, which follows the cursor as you move.
+`:Rocq interrupt` stops a proof search that's taking too long and `:Rocq reset` starts the file over.
+
+The winbar shows how far checking got and how many errors there are, with buttons for all of the above.
+The status line shows the mode and a spinner while Rocq works.
+</details>
+
+<details>
+  <summary>
+    <b>Keyword docs</b>
+  </summary>
+
+<img src="media/keyword-docs.png" alt="K on induction shows its syntax, an explanation and an example" />
+
+`K` on a tactic, command or keyword tells you what it does.
+You get the syntax, a short explanation, an example that compiles and a link to the reference manual.
+Two-word commands like `Print Assumptions` work too, and so do bullets and tacticals like `;` and `||`.
+
+`K` on a name you defined still shows its type from vsrocqtop in the same window.
 </details>
 
 <details>
@@ -168,12 +192,17 @@ The winbar has buttons for all of it, and the status line shows the mode and a s
     <b>Queries</b>
   </summary>
 
+<img src="media/search.png" alt="The live search picker with results for (_ ++ [])" />
+<img src="media/query-check.png" alt="Check app_nil_r answered in a float" />
+
 `:Rocq search` opens a live Telescope picker.
-Type a pattern like `(_ + 0)` and results stream in, with each statement in the preview.
+Type a pattern like `(_ + 0)` and results come in as you type, each statement in the preview.
 `<CR>` copies a name, `<C-y>` inserts it and `<C-p>` prints its definition.
+Search sees everything Rocq has checked up to the end of the cursor's line, so check that far first.
+When nothing matches the picker tells you why.
 
 `:Rocq check`, `about`, `locate` and `print` answer in a float in the middle of the screen.
-Each one takes the word under the cursor, or your selection in visual mode.
+They take the word under the cursor or your selection in visual mode.
 `:Rocq queries` brings back earlier answers.
 </details>
 
@@ -182,15 +211,17 @@ Each one takes the word under the cursor, or your selection in visual mode.
     <b>Building and testing</b>
   </summary>
 
-`:Rocq build` works out how your project builds and runs it. Errors land in the quickfix list.
+<img src="media/test-admitted.png" alt=":Rocq test listing an admitted lemma in the quickfix list" />
 
-- A `dune-project` that uses rocq runs `dune build`.
-- A `_RocqProject` or `_CoqProject` uses your Makefile, or writes one with `rocq makefile`.
+`:Rocq build` works out how your project builds and runs it. Errors go to the quickfix list.
+
+- A `dune-project` that uses Rocq runs `dune build`.
+- A `_RocqProject` or `_CoqProject` uses your Makefile or writes one with `rocq makefile`.
 - A file on its own runs `rocq compile`.
 
-`:Rocq test` runs `dune test` or `make test`, then lists anything still admitted.
-`:Rocq admitted` lists every `Admitted`, `admit` and axiom in the project, skipping comments.
-`:Rocq compile` builds the current file and what it needs.
+`:Rocq test` runs `dune test` or `make test` and then lists anything still admitted.
+`:Rocq admitted` lists every `Admitted`, `admit` and axiom in the project and skips comments.
+`:Rocq compile` builds the current file and whatever it needs.
 </details>
 
 <details>
@@ -198,9 +229,11 @@ Each one takes the word under the cursor, or your selection in visual mode.
     <b>New projects</b>
   </summary>
 
+<img src="media/new-project.png" alt="A new project opened on its theory file" />
+
 `:Rocq new Demo` writes a project with a theory, a test file and a Makefile.
 `:Rocq new Demo dune` does the same for dune.
-The tests are Rocq examples whose proofs must check, so `:Rocq test` passes from the start.
+The tests are Rocq examples whose proofs have to check, so `:Rocq test` passes from the start.
 </details>
 
 <details>
@@ -208,8 +241,8 @@ The tests are Rocq examples whose proofs must check, so `:Rocq test` passes from
     <b>Quick fixes</b>
   </summary>
 
-vsrocqtop suggests fixes for some errors.
-They show up in `vim.lsp.buf.code_action()` like any other code action, or with `:Rocq fix`.
+vsrocqtop suggests fixes for some errors, and they show up in `vim.lsp.buf.code_action()` like any other code action.
+`:Rocq fix` works too.
 </details>
 
 <details>
@@ -217,7 +250,9 @@ They show up in `vim.lsp.buf.code_action()` like any other code action, or with 
     <b>Proof outline</b>
   </summary>
 
-`:Rocq proofs` lists the proofs in the file to jump to. `:Rocq steps` lists every tactic too.
+<img src="media/proof-outline.png" alt=":Rocq proofs listing the proofs in the file" />
+
+`:Rocq proofs` lists the proofs in the file so you can jump to one. `:Rocq steps` lists every tactic as well.
 </details>
 
 <details>
@@ -225,14 +260,17 @@ They show up in `vim.lsp.buf.code_action()` like any other code action, or with 
     <b>Language server features</b>
   </summary>
 
+<img src="media/references.png" alt="References to rev from the build's .glob files" />
+
 Hover shows the type and docs of a name once the file is checked up to it.
-Document symbols, highlights of a name under the cursor, folding and diagnostics come from vsrocqtop.
+Document symbols, highlights of the name under the cursor, folding and diagnostics come from vsrocqtop.
 
-rocq-tools adds what vsrocqtop leaves out, through a small language server that runs inside Neovim.
+rocq-tools fills in what vsrocqtop leaves out with a small language server that runs inside Neovim.
 
-- Go to definition also works for names defined in the open file.
-- Find references and workspace symbols read the `.glob` files your build writes. A file changed since its last build is searched by name instead.
-- Rename uses the same `.glob` files and changes every use across the project. If a file it would touch changed since the last build, it asks you to run `:Rocq build` first rather than guess.
+- Go to definition works for names defined in the open file too.
+- Find references and workspace symbols read the `.glob` files your build writes. A file that changed since its last build gets searched by name instead.
+- Rename uses the same `.glob` files and changes every use across the project. It won't guess, so when a file it would touch changed since the last build it asks you to run `:Rocq build` first.
+- Hover on a keyword or tactic shows its docs.
 
 Completion is off in the server by default. Turn it on with `server.completion.enable = true`.
 </details>
@@ -242,15 +280,17 @@ Completion is off in the server by default. Turn it on with `server.completion.e
     <b>Formatting</b>
   </summary>
 
-`:Rocq format`, `vim.lsp.buf.format()` and format on save all use the rocq-tools formatter, written in Lua.
+<img src="media/format-before.png" alt="Code before :Rocq format" />
+<img src="media/format-after.png" alt="The same code after :Rocq format" />
+
+`:Rocq format`, `vim.lsp.buf.format()` and format on save all use the rocq-tools formatter, which is written in Lua.
 It puts one sentence on each line and indents proofs, bullets and `{ }` blocks.
-It lays out `match` and `Inductive` vertically, spaces `:`, `:=` and operators, and wraps long lines at 80 columns.
+`match` and `Inductive` get laid out vertically, `:` `:=` and operators get spaces and long lines wrap at 80 columns.
 
-It only ever changes whitespace and line breaks, never a token, and it keeps every comment.
-Each result is checked against the original before it touches your buffer.
-Formatting all of Logical Foundations and Programming Language Foundations, the books still compile file for file.
+It only ever touches whitespace and line breaks, and tokens and comments stay as they are.
+Every result gets checked against the original before it reaches your buffer.
 
-Sentences that hold a comment, and multi-line Hoare triples or `<{ ... }>` programs, keep the layout you gave them.
+Sentences that hold a comment keep the layout you gave them, and so do multi-line Hoare triples and `<{ ... }>` programs.
 Set the width with `format = { width = 100 }`.
 </details>
 
@@ -373,10 +413,6 @@ Run the health check to see what's missing.
 `:Rocq setup` prints the versions and paths, ready to paste into a bug report.
 
 ### FAQ
-
-#### Stepping right after opening a file does nothing
-
-vsrocqtop needs a moment to read the file first. Steps sent before that are dropped, so try again.
 
 #### `Require` can't find a file of my project
 

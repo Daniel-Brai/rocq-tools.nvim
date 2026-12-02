@@ -7,6 +7,8 @@
 ---
 ---Code actions come from the quick fixes on vsrocqtop's diagnostics.
 ---
+---Hover explains Rocq keywords, tactics and commands, see |rocq-tools.docs|.
+---
 ---Go to definition covers names defined in the open file.
 ---
 ---References, rename and workspace symbols come from the build's `.glob` files, see |rocq-tools.xref|.
@@ -23,6 +25,7 @@ local FAILED = -32803
 
 local CAPABILITIES = {
   codeActionProvider = true,
+  hoverProvider = true,
   definitionProvider = true,
   referencesProvider = true,
   renameProvider = { prepareProvider = true },
@@ -42,6 +45,8 @@ local function handle(method, params, callback)
     callback(nil, { capabilities = CAPABILITIES })
   elseif method == 'textDocument/codeAction' then
     callback(nil, require('rocq-tools.fix').actions_for(buf, params.range))
+  elseif method == 'textDocument/hover' then
+    callback(nil, require('rocq-tools.docs').hover(buf, params.position))
   elseif method == 'textDocument/definition' then
     require('rocq-tools.definition').locations(buf, params.position, function(locations)
       callback(nil, locations)

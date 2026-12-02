@@ -5,6 +5,8 @@
 ---
 ---Results stream in as you type and the preview shows the statement.
 ---
+---An empty search says why, like a file that isn't checked as far as the cursor.
+---
 ---About, Check, Locate and Print answer in a float in the middle of the screen.
 ---
 ---`:Rocq queries` lists earlier answers.
@@ -121,18 +123,27 @@ end
 ---
 ---Results go to `on_result` as they arrive.
 ---@return table|nil search { id, pattern, results }
-local function start_search(pattern, origin, on_result)
+local function start_search(pattern, origin, on_result, on_done)
   next_id = next_id + 1
   local id = 'nvim-search-' .. next_id
   local search = { id = id, pattern = pattern, results = {}, on_result = on_result }
 
   searches = { [id] = search } -- older searches stop updating
   local sent = require('rocq-tools.lsp').query('search', pattern, id, function(err)
-    if err then
-      vim.schedule(function()
+    vim.schedule(function()
+      if err and not on_done then
         util.notify('Search: ' .. err.message, vim.log.levels.ERROR)
-      end)
-    end
+      end
+
+      -- Results come as notifications that can trail the reply a little
+      if on_done then
+        vim.defer_fn(function()
+          if searches[id] then
+            on_done(err)
+          end
+        end, 400)
+      end
+    end)
   end, origin)
 
   if not sent then
@@ -165,6 +176,41 @@ local function copy(text)
   util.notify('Copied ' .. text)
 end
 
+-- The last line the server has checked in `buf`, 0-based, or -1
+local function checked_line(buf)
+  local done = require('rocq-tools.highlights').checked_end(buf)
+  return done and done.line or -1
+end
+
+---Why a search found nothing, as short lines for the picker or float.
+---@param origin? { buf: integer, row: integer }
+---@param err? lsp.ResponseError
+---@return string[]
+function M.empty_reasons(origin, err)
+  if err then
+    return { 'Search failed: ' .. err.message }
+  end
+
+  local lines = { 'No results.' }
+
+  if origin and vim.api.nvim_buf_is_valid(origin.buf) then
+    local last = checked_line(origin.buf)
+
+    if last < origin.row then
+      if last < 0 then
+        table.insert(lines, 'Nothing is checked yet, so your imports and definitions are not loaded.')
+      else
+        table.insert(lines, 'Rocq has only checked up to line ' .. (last + 1) .. '.')
+      end
+      table.insert(lines, 'Check up to the cursor first, then search again.')
+    end
+  end
+
+  table.insert(lines, 'Patterns go in parentheses, like (_ ++ []). Names in quotes, like "app_nil".')
+
+  return lines
+end
+
 -- Search without Telescope shows the results so far in a float.
 local function search_float(pattern, origin)
   local search = start_search(pattern, origin)
@@ -187,7 +233,7 @@ local function search_float(pattern, origin)
       vim.list_extend(lines, sl)
     end
     if #lines == 0 then
-      lines = { 'No results' }
+      lines = M.empty_reasons(origin)
     end
     float.show { title = 'Search: ' .. pattern, lines = lines, hls = hls }
   end, 1000)
@@ -198,6 +244,16 @@ local function has_telescope()
 end
 
 local function entry_maker(item)
+  if item.note then
+    return {
+      value = item,
+      ordinal = '',
+      display = function()
+        return item.note, { { { 0, #item.note }, 'Comment' } }
+      end,
+    }
+  end
+
   local name = flat(item.name)
   local statement = flat(item.statement)
 
@@ -220,6 +276,10 @@ local function previewer()
     title = 'Statement',
     define_preview = function(self, entry)
       local buf = self.state.bufnr
+      if entry.value.note then
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
+        return
+      end
       local width = 80
       if self.state.winid and vim.api.nvim_win_is_valid(self.state.winid) then
         width = vim.api.nvim_win_get_width(self.state.winid) - 2
@@ -303,6 +363,13 @@ function M.search(default, origin)
     start_search(pattern, origin, function(item)
       table.insert(results, item)
       refresh()
+    end, function(err)
+      if #results == 0 then
+        for _, note in ipairs(M.empty_reasons(origin, err)) do
+          table.insert(results, { note = note })
+        end
+        refresh()
+      end
     end)
 
     refresh()
@@ -311,6 +378,13 @@ function M.search(default, origin)
   local function selected_name()
     local entry = action_state.get_selected_entry()
     return entry and entry.name
+  end
+
+  local results_title = 'Results'
+  local last = origin and checked_line(origin.buf) or -1
+
+  if origin and last < origin.row then
+    results_title = last < 0 and 'Results · nothing checked yet' or ('Results · checked to line ' .. (last + 1))
   end
 
   -- Runs another query about the selected result.
@@ -332,7 +406,7 @@ function M.search(default, origin)
     default_text = default,
   }, {
     prompt_title = 'Rocq Search',
-    results_title = 'Results',
+    results_title = results_title,
     finder = finder(),
     sorter = sorters.empty(),
     previewer = previewer(),

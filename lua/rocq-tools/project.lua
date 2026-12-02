@@ -191,8 +191,9 @@ function M.new(name, kind)
       return
     end
 
-    vim.cmd.cd(root)
-    vim.cmd.edit(vim.fs.joinpath(root, 'theories', module_name(n) .. '.v'))
+    -- `:cd` echoes the directory, which with the message below would ask to press ENTER
+    vim.cmd.cd { root, mods = { silent = true } }
+    vim.cmd.edit { vim.fs.joinpath(root, 'theories', module_name(n) .. '.v'), mods = { silent = true } }
     util.notify('Created ' .. root)
   end
 

@@ -41,6 +41,12 @@ function M.on_init(client)
   M.load_rocq_version()
 end
 
+---The spinner frame shown while the server checks.
+---@return string
+function M.spinner()
+  return SPINNER[frame]
+end
+
 local function busy()
   return require('rocq-tools.highlights').busy(vim.api.nvim_get_current_buf())
 end

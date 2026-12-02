@@ -4,6 +4,8 @@
 ---Marks what the server has checked, is checking and has queued.
 ---
 ---The sentence that stopped checking flashes red.
+---
+---It also says how far checking got, and sets the winbar colors from the colorscheme.
 ---@brief ]]
 
 local config = require('rocq-tools.config.internal')
@@ -22,6 +24,12 @@ local function hex(n)
     return nil
   end
   return { math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256 }
+end
+
+---@param rgb integer[]
+---@return string
+local function to_hex(rgb)
+  return string.format('#%02x%02x%02x', rgb[1], rgb[2], rgb[3])
 end
 
 -- Mixes a color into the Normal background, so it works on any colorscheme.
@@ -43,7 +51,7 @@ local function blend(rgb, alpha)
     out[i] = math.floor(rgb[i] * alpha + bg[i] * (1 - alpha) + 0.5)
   end
 
-  return string.format('#%02x%02x%02x', out[1], out[2], out[3])
+  return to_hex(out)
 end
 
 function M.define_colors()
@@ -63,6 +71,35 @@ function M.define_colors()
     vim.api.nvim_set_hl(0, 'RocqErrorFlash' .. i, { bg = blend({ 150, 0, 0 }, i / 10) })
   end
 
+  -- Winbar chips: each takes the color of a highlight group, tinted onto the background
+  local function fg(group, fallback)
+    return hex(vim.api.nvim_get_hl(0, { name = group, link = false }).fg) or fallback
+  end
+
+  local text = fg('Normal', vim.o.background == 'light' and { 40, 40, 40 } or { 210, 210, 210 })
+  local dim = fg('Comment', { 128, 128, 128 })
+  local function chip(name, rgb, extra)
+    local val = { fg = to_hex(rgb), bg = blend(rgb, 0.18) }
+    for k, v in pairs(extra or {}) do
+      val[k] = v
+    end
+    set(name, val)
+  end
+
+  local button_bg = blend(text, 0.09)
+  local accent = fg('Function', { 100, 150, 255 })
+
+  chip('RocqBarMode', accent, { bold = true })
+  chip('RocqBarModeAuto', fg('String', { 120, 200, 120 }), { bold = true })
+  chip('RocqBarOk', fg('DiagnosticOk', { 120, 200, 120 }))
+  chip('RocqBarError', fg('DiagnosticError', { 230, 90, 90 }), { bold = true })
+  chip('RocqBusy', fg('DiagnosticWarn', { 230, 180, 80 }))
+  set('RocqButton', { fg = to_hex(text), bg = button_bg })
+  set('RocqButtonDim', { fg = to_hex(dim), bg = button_bg })
+  set('RocqButtonSep', { fg = blend(text, 0.25), bg = button_bg })
+  set('RocqButtonStop', { fg = to_hex(fg('DiagnosticError', { 230, 90, 90 })), bg = button_bg, bold = true })
+  set('RocqButtonOn', { fg = to_hex(accent), bg = blend(accent, 0.18), bold = true })
+
   local links = {
     RocqPanelTitle = 'Title',
     RocqPanelButton = 'Special',
@@ -79,8 +116,6 @@ function M.define_colors()
     RocqMessageHint = 'DiagnosticHint',
     RocqEllipsis = 'Comment',
     RocqQueryName = 'Function',
-    RocqButton = 'WinBar',
-    RocqBusy = 'DiagnosticWarn',
 
     -- Tags in pretty printed terms
     RocqConstrKeyword = 'Keyword',
@@ -185,6 +220,36 @@ function M.update(result)
   if buf then
     M.apply(buf)
   end
+end
+
+---Where checking has got to in `buf`, or nil when nothing is checked.
+---@param buf integer
+---@return lsp.Position|nil
+function M.checked_end(buf)
+  local st = M.state[vim.uri_from_bufnr(buf)]
+  local last
+
+  for _, range in ipairs(st and st.processedRange or {}) do
+    local e = range['end']
+    if not last or e.line > last.line or (e.line == last.line and e.character > last.character) then
+      last = e
+    end
+  end
+
+  return last
+end
+
+---Whether the server has anything queued, running or checked in `uri`.
+---@param uri string
+---@return boolean
+function M.started(uri)
+  local st = M.state[uri]
+
+  if not st then
+    return false
+  end
+
+  return #(st.preparedRange or {}) + #(st.processingRange or {}) + #(st.processedRange or {}) > 0
 end
 
 -- Whether the server is checking something in `buf`

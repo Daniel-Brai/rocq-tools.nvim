@@ -8,6 +8,8 @@ Commands ···································�
 Keys ················································· |rocq-tools.keys|
 Goals panel ········································· |rocq-tools.goals|
 Queries ············································· |rocq-tools.query|
+Keyword docs ········································· |rocq-tools.docs|
+Winbar ············································· |rocq-tools.winbar|
 Building and testing ································ |rocq-tools.build|
 New projects ······································ |rocq-tools.project|
 Formatting ········································· |rocq-tools.format|
@@ -193,9 +195,13 @@ The `keymaps` keys and their mappings:
 
 The stepping mappings work in insert mode too.
 
+Interpret to point includes the sentence under the cursor in normal mode. In
+insert mode it stops at the cursor.
+
 The query mappings work in visual mode too.
 
-The winbar of a .v window has buttons for the same actions.
+The winbar of a .v window has buttons for the same actions, see
+|rocq-tools.winbar|.
 
 The right-click menu has Interpret to point, Check, Print, Search, Locate and
 About.
@@ -213,6 +219,9 @@ Each goal folds and shows its hypotheses over a line with the conclusion
 under it.
 
 A finished subproof lists the next unfocused goals.
+
+Changing a sentence the goals came from clears the panel until the next step,
+so it never shows goals that are out of date.
 
 The Messages section shows what Rocq printed, colored by severity.
 
@@ -247,6 +256,13 @@ Search opens a live Telescope picker.
 
 Results stream in as you type and the preview shows the statement.
 
+Search sees everything Rocq has checked up to the end of the cursor's line.
+The results title says how far Rocq got when the cursor is past it, and an
+empty search says why it found nothing.
+
+Patterns go in parentheses, like `(_ ++ [])`. Names go in quotes, like
+`"app_nil"`. A bare word like `_` matches everything.
+
 Keys in the search picker:
 
   <CR>         Copy the name.
@@ -263,6 +279,46 @@ Press `y` in the float to copy the answer and `q` to close it.
 |:Rocq| `queries` lists earlier answers.
 
 Search results show in a float when Telescope isn't installed.
+
+==============================================================================
+Keyword docs                                                *rocq-tools.docs*
+
+`K` on a tactic, command or keyword shows what it does.
+
+You get the syntax, a short explanation, an example that compiles and a link
+to the reference manual.
+
+Two-word commands like `Print Assumptions` work too. Bullets and the `;` and
+`||` tacticals have docs as well.
+
+`K` on a name you defined still shows its type from vsrocqtop in the same
+window.
+
+The docs come from rocq-tools' own language server, so any hover mapping
+works, not only `K`.
+
+==============================================================================
+Winbar                                                    *rocq-tools.winbar*
+
+The left side shows how far Rocq got.
+
+  ⠋ checking      Rocq is working.
+  ✗ 2 errors      The file has errors.
+  ✓ line 13       Checked up to line 13.
+  ✓ checked       The whole file is checked.
+
+The right side has the proof mode and the buttons.
+
+  ▸ Manual        Click to switch to Continuous and back.
+  ↑ ↓             Step back, step forward.
+  ⇥               Check up to the cursor.
+  ⤓               Check the whole file.
+  ■               Interrupt. It lights up while Rocq is working.
+  ⟲               Reset the file.
+  ◫               Show or hide the goals panel. Lit while it's open.
+  ☰               The Rocq menu.
+
+Set `server.proof['display-buttons']` to false to turn it off.
 
 ==============================================================================
 Building and testing                                       *rocq-tools.build*
@@ -441,6 +497,13 @@ Every group is set with `default`, so a colorscheme or your config wins.
   RocqMessageError     Error messages. Also Warning, Info and Hint.
   RocqQueryName        Names in search results.
   RocqEllipsis         `[...]`.
+  RocqBarMode          The Manual pill in the winbar.
+  RocqBarModeAuto      The Continuous pill.
+  RocqBarOk            The checked chip.
+  RocqBarError         The error chip.
+  RocqBusy             The checking chip.
+  RocqButton           Winbar buttons. Also RocqButtonDim, RocqButtonSep,
+                       RocqButtonStop and RocqButtonOn.
 
 Pretty printed terms use a group per Rocq tag.
 

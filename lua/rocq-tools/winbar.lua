@@ -1,9 +1,12 @@
----@mod rocq-tools.winbar winbar buttons
+---@mod rocq-tools.winbar winbar
 ---
 ---@brief [[
----Clickable buttons in the winbar of .v windows.
+---The winbar of .v windows shows how far Rocq got and has clickable buttons.
 ---
----They step, interrupt, reset, switch the proof mode, open the Rocq menu and show the goals panel.
+---On the left a chip says it's checking, how many errors there are or which line it checked to.
+---
+---On the right the proof mode pill and the buttons step, interrupt, reset, open the Rocq menu and
+---show the goals panel.
 ---@brief ]]
 
 local config = require('rocq-tools.config.internal')
@@ -63,37 +66,85 @@ _G.RocqWinbarClick = function(minwid)
   end
 end
 
-local function button(name, label)
-  return '%' .. M.id(name) .. '@v:lua.RocqWinbarClick@%#RocqButton# ' .. label .. ' %*%X'
+local function button(name, label, hl)
+  return '%' .. M.id(name) .. '@v:lua.RocqWinbarClick@%#' .. (hl or 'RocqButton') .. '# ' .. label .. ' %X'
+end
+
+local SEP = '%#RocqButtonSep#│'
+
+-- Where the server has got to in `buf`, as a chip after the file name
+local function progress(buf)
+  local highlights = require('rocq-tools.highlights')
+
+  if highlights.busy(buf) then
+    return '%#RocqBusy# ' .. require('rocq-tools.status').spinner() .. ' checking %*'
+  end
+
+  local errors = vim.diagnostic.count(buf, { severity = vim.diagnostic.severity.ERROR })[vim.diagnostic.severity.ERROR]
+
+  if errors and errors > 0 then
+    return '%#RocqBarError# ✗ ' .. errors .. (errors == 1 and ' error' or ' errors') .. ' %*'
+  end
+
+  local done = highlights.checked_end(buf)
+
+  if not done then
+    return ''
+  end
+
+  local last = done.line
+
+  if last + 1 >= vim.api.nvim_buf_line_count(buf) then
+    return '%#RocqBarOk# ✓ checked %*'
+  end
+
+  return '%#RocqBarOk# ✓ line ' .. (last + 1) .. ' %*'
 end
 
 function M.text()
-  local mode = 'Manual'
+  local win = vim.g.statusline_winid or vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_win_get_buf(win)
+  local narrow = vim.api.nvim_win_get_width(win) < 80
+
+  local mode, mode_hl = '▸ Manual', 'RocqBarMode'
 
   if config.server.proof.mode ~= 0 then
-    mode = 'Continuous'
+    mode, mode_hl = '⟳ Continuous', 'RocqBarModeAuto'
   end
 
-  local busy = ''
-  local buf = vim.api.nvim_get_current_buf()
+  if narrow then
+    mode = mode:sub(1, mode:find(' ') - 1)
+  end
+
+  local stop_hl = 'RocqButtonDim'
 
   if require('rocq-tools.highlights').busy(buf) then
-    busy = '%#RocqBusy# checking… %*'
+    stop_hl = 'RocqButtonStop'
+  end
+
+  local goals_hl = 'RocqButton'
+
+  if require('rocq-tools.goals').win() then
+    goals_hl = 'RocqButtonOn'
   end
 
   return table.concat {
-    '%#WinBar# %t %*',
-    busy,
+    ' ',
+    progress(buf),
     '%=',
-    button('mode', mode),
-    button('menu', '☰'),
-    button('interrupt', '■'),
+    button('mode', mode, mode_hl),
+    '%* ',
     button('step_backward', '↑'),
     button('step_forward', '↓'),
-    button('interpret_to_point', '→'),
-    button('interpret_to_end', '⇊'),
+    button('interpret_to_point', '⇥'),
+    button('interpret_to_end', '⤓'),
+    SEP,
+    button('interrupt', '■', stop_hl),
     button('reset', '⟲'),
-    button('goals', '◫'),
+    SEP,
+    button('goals', '◫', goals_hl),
+    button('menu', '☰'),
+    '%* ',
   }
 end
 
@@ -112,7 +163,7 @@ function M.attach(win)
 end
 
 function M.ours(win)
-  return vim.wo[win].winbar:find('rocq.winbar', 1, true) ~= nil
+  return vim.wo[win].winbar:find('rocq-tools.winbar', 1, true) ~= nil
 end
 
 -- Buttons on windows showing .v buffers, none elsewhere

@@ -6,6 +6,8 @@
 ---Proof has Main, Shelved and Given up tabs.
 ---
 ---Each goal folds, and shows its hypotheses over a line with the conclusion under it.
+---
+---The panel clears when checking falls back before the goals it shows, after an edit or a reload.
 ---@brief ]]
 
 local config = require('rocq-tools.config.internal')
@@ -168,9 +170,23 @@ local function key(list, index)
 end
 
 -- Called for every prover/proofView
+local function checked_end(buf)
+  return buf and require('rocq-tools.highlights').checked_end(buf)
+end
+
+local function before(a, b)
+  if not a then
+    return b ~= nil
+  end
+
+  return a.line < b.line or (a.line == b.line and a.character < b.character)
+end
+
 function M.show(pv)
   M.pv = pv
+  M.stale = false
   M.src = require('rocq-tools.lsp').target_buf() or M.src
+  M.shown_at = checked_end(M.src)
   ui.open = {}
   ui.hidden_context = {}
   ui.goal_tab = 1
@@ -193,7 +209,37 @@ end
 
 function M.reset()
   M.pv = nil
+  M.stale = false
+  M.shown_at = nil
   M.render()
+end
+
+---Clears the goals once checking falls back before the state they show.
+---
+---An edit, a reload or a step back undoes checked sentences, and the old goals would mislead.
+---@param uri string
+function M.checked_changed(uri)
+  local src = M.source_buf()
+
+  if not (M.pv and M.shown_at and src) or vim.uri_from_bufnr(src) ~= uri then
+    return
+  end
+
+  -- A step back sends highlights just before its goals, so give those a moment to land
+  local pv = M.pv
+
+  vim.defer_fn(function()
+    if M.pv ~= pv or not M.shown_at or not vim.api.nvim_buf_is_valid(src) then
+      return
+    end
+
+    if before(checked_end(src), M.shown_at) then
+      M.pv = nil
+      M.shown_at = nil
+      M.stale = true
+      M.render()
+    end
+  end, 200)
 end
 
 -- Collects lines and highlights for the panel
@@ -360,6 +406,12 @@ end
 
 function Builder:proof()
   if not self:section('proof', 'Proof') then
+    return
+  end
+
+  if M.stale then
+    self:add('  The file changed since these goals. Step to see them again.', 'RocqPanelEmpty')
+    self:add('')
     return
   end
 
