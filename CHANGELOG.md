@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.3.0...v0.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* highlight correctly after jumping deep into a file ([2415487](https://github.com/Daniel-Brai/rocq-tools.nvim/commit/2415487d436949d0ef89eefc52636e7a058a6cf2))
+
 ## [0.3.0](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.2.1...v0.3.0) (2026-12-02)
 
 
