@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.3.2...v0.4.0) (2026-12-05)
+
+
+### Features
+
+* hover on notations, binders and hypotheses ([113f0a2](https://github.com/Daniel-Brai/rocq-tools.nvim/commit/113f0a23725ed8a674fd3342c12524ce134be8ad))
+
 ## [0.3.2](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.3.1...v0.3.2) (2026-12-05)
 
 
