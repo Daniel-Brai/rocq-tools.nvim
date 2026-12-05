@@ -85,9 +85,10 @@ function M.win()
   end
 end
 
-local function split_size(position)
+---`total`: the width being split (the Rocq window's, when the panel sits beside it).
+local function split_size(position, total)
   local size = config.ui.size
-  local total = vim.o.columns
+  total = total or vim.o.columns
 
   if position == 'top' or position == 'bottom' then
     total = vim.o.lines
@@ -100,15 +101,30 @@ local function split_size(position)
   return size
 end
 
----Opens a panel buffer in a split that spans the editor.
+---The window showing the Rocq file: the current one, else the first in this tab.
+local function source_win()
+  local current = vim.api.nvim_get_current_win()
+  if vim.bo[vim.api.nvim_win_get_buf(current)].filetype == 'rocq' then
+    return current
+  end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == 'rocq' then
+      return win
+    end
+  end
+end
+
+---Opens a panel buffer in a split. On the left or right it sits next to the Rocq file, so it
+---stays beside the proof when other windows are open; on the top or bottom it spans the editor.
 function M.open_split(buf, position, enter)
   local split = ({ right = 'right', left = 'left', top = 'above', bottom = 'below' })[position] or 'right'
-  local opts = { split = split, win = -1 }
+  local beside = (split == 'right' or split == 'left') and source_win()
+  local opts = { split = split, win = beside or -1 }
 
   if split == 'above' or split == 'below' then
     opts.height = split_size(position)
   else
-    opts.width = split_size(position)
+    opts.width = split_size(position, beside and vim.api.nvim_win_get_width(beside))
   end
 
   local win = vim.api.nvim_open_win(buf, enter, opts)
