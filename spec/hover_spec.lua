@@ -131,7 +131,7 @@ describe('hover notations', function()
   it('names the constant behind a notation', function()
     local list = hover.parse_locate(answer)
     assert.equal('Init.Nat.add', hover.head(list[2]))
-    assert.is_nil(hover.head({ pattern = '( x )', meaning = 'x' }))
+    assert.is_nil(hover.head { pattern = '( x )', meaning = 'x' })
   end)
 
   it('writes markdown with the constant type', function()
@@ -151,7 +151,7 @@ describe('hover.declared', function()
     'Proof. intros p q. Qed.',
     'Inductive aevalR : nat -> nat -> Prop :=',
     '  | E_ANum (n : nat) : aevalR n n',
-    "where \"e '==>' n\" := (aevalR e n) : type_scope.",
+    'where "e \'==>\' n" := (aevalR e n) : type_scope.',
     'Goal 1 =? 1 = true. Qed.',
   }, '\n')
   local tokens = lexer.lex(src)

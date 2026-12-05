@@ -263,8 +263,8 @@ function M.parse_locate(answer)
     local pattern = entry:match('^Notation "(.-)"')
     if pattern then
       local rest = entry:gsub('%s*%(%*.-%*%)', '')
-      local module = rest:match('%(from ([%w_%.\']+)%)')
-      rest = rest:gsub('%s*%(from [%w_%.\']+%)', '')
+      local module = rest:match("%(from ([%w_%.']+)%)")
+      rest = rest:gsub("%s*%(from [%w_%.']+%)", '')
       local default = rest:find('(default interpretation)', 1, true) ~= nil
       rest = rest:gsub('%s*%(default interpretation%)', '')
       rest = rest:gsub('^Notation ".-"%s*%(in custom [%w_]+%)', 'Notation ""')
@@ -712,8 +712,8 @@ function M.reaches_global(located, name)
   end
 
   local first = located:match('^[^\n]*')
-  local qualified = first:match('^%a+ ([%w_%.\']+)')
-  local shorter = first:match('shorter name to refer to it in current context is ([%w_%.\']+)')
+  local qualified = first:match("^%a+ ([%w_%.']+)")
+  local shorter = first:match("shorter name to refer to it in current context is ([%w_%.']+)")
 
   if shorter and shorter ~= name then
     return nil
