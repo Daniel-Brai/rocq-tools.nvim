@@ -6,7 +6,9 @@ if exists('b:current_syntax')
 endif
 
 syn case match
-syn sync minlines=200
+" Parse from the top. With minlines a jump deep into a file could start inside a long comment,
+" pair its quotes the wrong way and turn everything below into one string.
+syn sync fromstart
 
 " Comments nest. Strings inside them may hold *)
 " matchgroup keeps a nested comment from starting on the opening (* itself.
