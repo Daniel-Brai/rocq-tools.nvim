@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.3.1...v0.3.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* open the goals panel next to the rocq file ([e01ac8c](https://github.com/Daniel-Brai/rocq-tools.nvim/commit/e01ac8c860c6598734f92de0431fb17b88d32b1f))
+
 ## [0.3.1](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.3.0...v0.3.1) (2026-12-05)
 
 
