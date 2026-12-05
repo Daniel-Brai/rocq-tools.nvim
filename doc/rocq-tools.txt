@@ -9,6 +9,7 @@ Keys ·····································�
 Goals panel ········································· |rocq-tools.goals|
 Queries ············································· |rocq-tools.query|
 Keyword docs ········································· |rocq-tools.docs|
+Hover ·············································· |rocq-tools.hover|
 Winbar ············································· |rocq-tools.winbar|
 Building and testing ································ |rocq-tools.build|
 New projects ······································ |rocq-tools.project|
@@ -296,6 +297,23 @@ window.
 
 The docs come from rocq-tools' own language server, so any hover mapping
 works, not only `K`.
+
+==============================================================================
+Hover                                                      *rocq-tools.hover*
+
+`K` covers what vsrocqtop's hover leaves out. Global names stay vsrocqtop's.
+
+  Notation      `=?` shows `Notation "x =? y" := (Nat.eqb x y)` and the type
+                of `Nat.eqb`. Only notations that fit the code around it
+                show up.
+  Binder        `n` in `forall n : nat, ...` shows `n : nat`. A type the
+                source leaves out is worked out by Rocq, so `{A}` shows
+                `A : Type`.
+  Hypothesis    Inside a proof a name shows its type in the state where
+                it's used. Names from `intros` or an `as [| k]` pattern show
+                the type they get in their goal.
+
+Notations and hypotheses need the file checked that far.
 
 ==============================================================================
 Winbar                                                    *rocq-tools.winbar*

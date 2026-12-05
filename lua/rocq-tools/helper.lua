@@ -7,7 +7,7 @@
 ---
 ---Code actions come from the quick fixes on vsrocqtop's diagnostics.
 ---
----Hover explains Rocq keywords, tactics and commands, see |rocq-tools.docs|.
+---Hover explains keywords, notations, binders and hypotheses, see |rocq-tools.hover|.
 ---
 ---Go to definition covers names defined in the open file.
 ---
@@ -46,7 +46,9 @@ local function handle(method, params, callback)
   elseif method == 'textDocument/codeAction' then
     callback(nil, require('rocq-tools.fix').actions_for(buf, params.range))
   elseif method == 'textDocument/hover' then
-    callback(nil, require('rocq-tools.docs').hover(buf, params.position))
+    require('rocq-tools.hover').hover(buf, params.position, function(result)
+      callback(nil, result)
+    end)
   elseif method == 'textDocument/definition' then
     require('rocq-tools.definition').locations(buf, params.position, function(locations)
       callback(nil, locations)

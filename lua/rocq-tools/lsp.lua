@@ -407,7 +407,8 @@ end
 ---@param pattern string
 ---@param id string|nil
 ---@param callback fun(err: lsp.ResponseError|nil, result: any)
----@param origin? { buf: integer, row: integer, col: integer } Defaults to the cursor.
+---@param origin? { buf: integer, row: integer, col: integer, exact?: boolean } Defaults to the cursor.
+---`exact` asks at `col` itself instead of the end of the line.
 ---@return boolean|nil sent
 function M.query(kind, pattern, id, callback, origin)
   origin = origin or M.origin()
@@ -427,12 +428,16 @@ function M.query(kind, pattern, id, callback, origin)
 
   -- vsrocqtop answers in the state before the sentence at `position`.
   -- The end of the line counts the sentence the cursor is on, like the `Qed.` you just wrote.
-  local line = vim.api.nvim_buf_get_lines(buf, origin.row, origin.row + 1, false)[1] or ''
+  local col = origin.col
+
+  if not origin.exact then
+    col = #(vim.api.nvim_buf_get_lines(buf, origin.row, origin.row + 1, false)[1] or '')
+  end
 
   local params = {
     textDocument = versioned(buf),
     pattern = pattern,
-    position = util.to_lsp(buf, origin.row, #line, client.offset_encoding),
+    position = util.to_lsp(buf, origin.row, col, client.offset_encoding),
     id = id,
   }
   request(client, 'prover/' .. kind, params, callback, buf)

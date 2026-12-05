@@ -189,6 +189,23 @@ Two-word commands like `Print Assumptions` work too, and so do bullets and tacti
 
 <details>
   <summary>
+    <b>Hover on names and notations</b>
+  </summary>
+
+`K` on a notation like `=?`, `::` or `++` shows what it stands for and the type of the function behind it.
+When a symbol has several notations, only the ones that fit the code around it show up.
+
+`K` on a name bound in a statement, a definition or a `fun` shows its type, like `n : nat` in `forall n : nat, ...`.
+It's read from the source, and when the source leaves the type out Rocq works it out.
+
+Inside a proof, `K` on a hypothesis shows its type in the state where it's used.
+A name that an `intros` or an `as [| k]` pattern introduces shows the type it gets in its goal.
+
+Notations and hypotheses need the file checked that far, and the hover says so when it isn't.
+</details>
+
+<details>
+  <summary>
     <b>Queries</b>
   </summary>
 
@@ -270,7 +287,7 @@ rocq-tools fills in what vsrocqtop leaves out with a small language server that 
 - Go to definition works for names defined in the open file too.
 - Find references and workspace symbols read the `.glob` files your build writes. A file that changed since its last build gets searched by name instead.
 - Rename uses the same `.glob` files and changes every use across the project. It won't guess, so when a file it would touch changed since the last build it asks you to run `:Rocq build` first.
-- Hover on a keyword or tactic shows its docs.
+- Hover on a keyword or tactic shows its docs, and hover on a notation, binder or hypothesis shows what it is.
 
 Completion is off in the server by default. Turn it on with `server.completion.enable = true`.
 </details>
