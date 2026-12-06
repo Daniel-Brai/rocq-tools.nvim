@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.4.0...v0.5.0) (2026-12-06)
+
+
+### Features
+
+* add :Rocq install and version checks ([#9](https://github.com/Daniel-Brai/rocq-tools.nvim/issues/9)) ([587924d](https://github.com/Daniel-Brai/rocq-tools.nvim/commit/587924dfc1864b085bd286879dc516c05ae13ddf))
+
 ## [0.4.0](https://github.com/Daniel-Brai/rocq-tools.nvim/compare/v0.3.2...v0.4.0) (2026-12-05)
 
 
