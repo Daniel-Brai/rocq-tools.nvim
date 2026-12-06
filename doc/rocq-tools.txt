@@ -15,6 +15,8 @@ Building and testing ·····························�
 New projects ······································ |rocq-tools.project|
 Formatting ········································· |rocq-tools.format|
 Configuration ······································ |rocq-tools.config|
+Installing ········································ |rocq-tools.install|
+Supported versions ································· |rocq-tools.compat|
 Highlights ····································· |rocq-tools.highlights|
 Status line ········································ |rocq-tools.status|
 Lua API ············································· |rocq-tools.api|
@@ -58,7 +60,8 @@ Checking ~
 :Rocq interrupt         Stop checking.
 :Rocq reset             Reset Rocq for this file.
 :Rocq mode              Switch between manual and continuous checking.
-                        Continuous mode checks up to the cursor as it moves.
+                        Continuous mode checks up to the cursor once it
+                        rests for a moment.
 :Rocq goals             Show or hide the goals panel.
 
 Queries ~
@@ -115,6 +118,8 @@ Troubleshooting ~
 :Rocq log               Debug messages from vsrocqtop.
 :Rocq lspLog            The Neovim LSP log.
 :Rocq documentState     What vsrocqtop knows about this file.
+:Rocq install           Install vsrocqtop and rocq with opam.
+                        See |rocq-tools.install|.
 :Rocq start             Start vsrocqtop.
 :Rocq stop              Stop vsrocqtop.
 :Rocq restart           Restart vsrocqtop.
@@ -446,6 +451,7 @@ rocq-tools.Opts                                             *rocq-tools.Opts*
                                         `keymaps = false` binds none.
         {format}?        (table)     `width`, the formatter's line width.
                                      Default 80.
+        {install}?       (table)     How `:Rocq install` uses opam.
 
 server ~
 
@@ -497,6 +503,62 @@ ui ~
                          Default true.
     lsp_folding          Fold with the server's folding ranges.
                          Default true.
+
+install ~
+
+    switch    The opam switch to install into and run from. `false` uses
+              the active switch. Default false.
+    packages  The opam packages to install, as a whole list.
+              Default `{ 'rocq-prover', 'vsrocq-language-server' }`.
+              Add `'dune'` for dune projects.
+
+==============================================================================
+Installing                                               *rocq-tools.install*
+
+`:Rocq install` runs opam in a terminal split, so you can answer its
+questions and watch the build. The server starts or restarts when opam
+finishes. A first build takes a while.
+
+It installs into your active opam switch. With `install.switch` set, a name
+opam already knows picks that switch, and any other name makes a switch of
+that name under `stdpath("data")/rocq-tools/`.
+>lua
+    vim.g.rocq_tools = {
+      install = { switch = 'rocq-tools' },
+    }
+<
+The plugin puts that switch's environment in Neovim's, so vsrocqtop, rocq
+and dune come from it. Without `install.switch`, it does the same with the
+active switch when vsrocqtop isn't on PATH, like when Neovim didn't start
+from a shell that ran `opam env`.
+
+When vsrocqtop isn't found, the plugin asks before installing anything.
+"Never ask again" stops the question until the next `:Rocq install`.
+
+opam itself isn't installed for you. See
+https://opam.ocaml.org/doc/Install.html
+
+==============================================================================
+Supported versions                                        *rocq-tools.compat*
+
+rocq-tools supports a window of versions, not every release.
+
+  Neovim   0.12 and newer
+  vsrocq   the two newest minor lines, now 2.4 and 2.5. Tested to 2.5.1.
+  Rocq     9.0 and newer. Tested to 9.3.0.
+
+Older versions get one warning that says how to upgrade. The plugin
+doesn't work around them. Coq 8.x and the older vscoq server aren't
+supported. Newer versions than the tested ones run as usual, and
+`:checkhealth rocq-tools` says when you're past them.
+
+Some features need a newer vsrocq inside the window:
+
+  `:Rocq interrupt`   2.5.0
+  Steps wait until the server has read your last edit   2.5.1
+
+When vsrocq ships a new minor line, the oldest one leaves the window in the
+next minor release of rocq-tools.
 
 ==============================================================================
 Highlights                                            *rocq-tools.highlights*
