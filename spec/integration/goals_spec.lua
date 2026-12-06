@@ -11,9 +11,6 @@ if vim.fn.executable('vsrocqtop') ~= 1 then
   return
 end
 
--- The same config nvim-lspconfig ships. The plugin must still attach to rocq buffers.
-vim.lsp.config('vsrocq', { filetypes = { 'coq' }, root_markers = { '.git' } })
-
 local root = vim.fn.getcwd()
 vim.opt.rtp:prepend(root)
 vim.cmd('filetype plugin on')
@@ -73,6 +70,12 @@ end
 describe('a .v buffer', function()
   local buf
   setup(function()
+    -- The same config nvim-lspconfig ships, registered before the plugin starts.
+    -- The plugin must still attach to rocq buffers. Skipped when another spec started it already.
+    if not require('rocq-tools.lsp').enabled then
+      vim.lsp.config('vsrocq', { filetypes = { 'coq' }, root_markers = { '.git' } })
+    end
+
     local dir = vim.fn.tempname()
     vim.fn.mkdir(dir, 'p')
     vim.fn.writefile(SOURCE, dir .. '/Demo.v')

@@ -3,6 +3,9 @@ return {
     coverage = false,
     lpath = 'lua/?.lua;lua/?/init.lua',
     lua = 'nlua',
+    -- The integration specs share one Neovim, and its LSP clients outlive a spec file.
+    -- Reloading the plugin's modules per file would leave them pointing at clients it doesn't know.
+    ['auto-insulate'] = false,
   },
   default = {
     verbose = true,

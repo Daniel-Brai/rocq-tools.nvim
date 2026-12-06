@@ -26,6 +26,9 @@ function M.load_rocq_version()
   vim.system({ 'rocq', '--print-version' }, { text = true }, function(out)
     if out.code == 0 then
       M.rocq_version = vim.split(vim.trim(out.stdout), ' ')[1]
+      vim.schedule(function()
+        require('rocq-tools.compat').check_rocq(M.rocq_version)
+      end)
     end
   end)
 

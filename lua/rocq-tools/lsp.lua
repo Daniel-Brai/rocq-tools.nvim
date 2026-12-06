@@ -47,6 +47,17 @@ end
 local ready = {} ---@type table<string, boolean>
 -- Steps waiting for that, keyed by uri
 local waiting = {} ---@type table<string, fun()[]>
+-- The buffer version the last highlights came in for. The server sends highlights once it has
+-- read an edit, and since 2.5.1 it drops a step that comes while it still reads one.
+local read_version = {} ---@type table<string, integer>
+
+-- Longest wait for the server to read an edit before a step goes anyway, in ms
+local EDIT_WAIT = 300
+-- The server sends a few rounds of highlights while it reads an edit, a few ms apart.
+-- It has read it once they stop for this long.
+local EDIT_QUIET = 25
+-- Counts highlights per uri, so a quiet spell can be told apart from a busy one.
+local rounds = {} ---@type table<string, integer>
 
 -- Sends the steps that waited for the server.
 -- The first highlights can come before parsing ends, so when nothing has started a moment later
@@ -84,11 +95,26 @@ local handlers = {
     require('rocq-tools.status').refresh()
     require('rocq-tools.goals').checked_changed(result.uri)
 
+    local buf = util.buf_for_uri(result.uri)
+    read_version[result.uri] = buf and vim.lsp.util.buf_versions[buf]
+
     if not ready[result.uri] then
       ready[result.uri] = true
       vim.schedule(function()
         flush(result.uri)
       end)
+    elseif waiting[result.uri] then
+      -- Steps that waited for an edit to be read go once the highlights stop.
+      -- They don't need the retries for a new file.
+      local uri = result.uri
+      rounds[uri] = (rounds[uri] or 0) + 1
+      local round = rounds[uri]
+
+      vim.defer_fn(function()
+        if rounds[uri] == round then
+          flush(uri, math.huge)
+        end
+      end, EDIT_QUIET)
     end
   end,
 
@@ -161,10 +187,14 @@ function M.enable()
     -- Edits must reach the server before the next step command.
     flags = { debounce_text_changes = 0 },
     on_init = function(client)
+      require('rocq-tools.compat').set_server(client.server_info)
       require('rocq-tools.status').on_init(client)
     end,
     on_exit = vim.schedule_wrap(function()
       ready = {}
+      read_version = {}
+      rounds = {}
+      require('rocq-tools.compat').server = nil
       require('rocq-tools.highlights').clear_all()
       require('rocq-tools.status').refresh()
     end),
@@ -175,12 +205,13 @@ function M.enable()
   local others = vim.lsp.config[M.NAME] or {}
   vim.lsp.config(M.NAME, vim.tbl_deep_extend('force', others, ours))
 
-  if vim.fn.executable(config.cmd[1]) == 0 then
-    util.notify(
-      config.cmd[1] .. ' is not on PATH. Install it with `opam install vsrocq-language-server`.',
-      vim.log.levels.ERROR
-    )
+  local install = require('rocq-tools.install')
+  install.activate()
 
+  require('rocq-tools.compat').check_coq_only()
+
+  if vim.fn.executable(config.cmd[1]) == 0 then
+    install.offer()
     return
   end
 
@@ -291,7 +322,10 @@ local function when_ready(fn)
   local uri = vim.uri_from_bufnr(buf)
   local client = M.client(buf)
 
-  if client and ready[uri] then
+  -- Only vsrocq 2.5.1 and newer drop a step that comes while they read an edit.
+  local edited = read_version[uri] ~= vim.lsp.util.buf_versions[buf] and require('rocq-tools.compat').has('edit_wait')
+
+  if client and ready[uri] and not edited then
     return fn(client, buf)
   end
 
@@ -310,7 +344,12 @@ local function when_ready(fn)
     end
   end)
 
-  if first then
+  if first and ready[uri] then
+    -- Waiting for an edit to be read. Send anyway if no highlights come.
+    vim.defer_fn(function()
+      flush(uri, math.huge)
+    end, EDIT_WAIT)
+  elseif first then
     vim.defer_fn(function()
       if waiting[uri] then
         waiting[uri] = nil
@@ -375,7 +414,21 @@ M.step_forward = step('prover/stepForward')
 M.step_backward = step('prover/stepBackward')
 M.interpret_to_point = step('prover/interpretToPoint', true)
 M.interpret_to_end = step('prover/interpretToEnd')
-M.interrupt = step('prover/interrupt')
+local interrupt = step('prover/interrupt')
+
+function M.interrupt()
+  local compat = require('rocq-tools.compat')
+
+  if not compat.has('interrupt') then
+    util.notify(
+      ('Interrupting needs vsrocq %s or newer, this is %s.'):format(compat.FEATURES.interrupt, tostring(compat.server)),
+      vim.log.levels.WARN
+    )
+    return
+  end
+
+  interrupt()
+end
 
 function M.reset()
   with_client(function(client, buf)
@@ -390,12 +443,30 @@ function M.reset()
   end)
 end
 
----Interprets to the cursor when it moves, in continuous mode.
+-- How long the cursor rests before continuous mode checks up to it, in ms.
+-- vsrocq 2.5.1 can replay a step that was pending when an edit came in, after the newer step,
+-- so checking falls back behind the cursor. Waiting for a pause keeps steps away from edits.
+-- TODO: report the replay to https://github.com/rocq-prover/vsrocq/issues. Its unreleased main has
+-- "Try requeuing events that wait for parsing", which may fix it. Check the next release and drop
+-- this wait for versions that no longer replay.
+local CURSOR_REST = 100
+local cursor_moves = 0
+
+---Interprets to the cursor once it rests, in continuous mode.
 ---@param buf integer
 function M.cursor_moved(buf)
-  if config.server.proof.mode == 1 and M.client(buf) then
-    M.interpret_to_point()
+  if config.server.proof.mode ~= 1 or not M.client(buf) then
+    return
   end
+
+  cursor_moves = cursor_moves + 1
+  local move = cursor_moves
+
+  vim.defer_fn(function()
+    if move == cursor_moves and config.server.proof.mode == 1 and vim.api.nvim_buf_is_valid(buf) then
+      M.interpret_to_point()
+    end
+  end, CURSOR_REST)
 end
 
 ---Sends a query about `pattern`.
