@@ -8,6 +8,7 @@
 ---@field ui rocq-tools.internal.Ui
 ---@field format { width: integer }
 ---@field keymaps table<string, string|false>|false
+---@field install { switch: string|false, packages: string[] }
 
 ---@class rocq-tools.internal.Server
 ---@field memory { limit: number }
@@ -74,6 +75,11 @@ local default_config = {
 
   format = {
     width = 80,
+  },
+
+  install = {
+    switch = false,
+    packages = { 'rocq-prover', 'vsrocq-language-server' },
   },
 
   ui = {

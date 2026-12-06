@@ -39,6 +39,11 @@ vim.g.rocq_tools = vim.g.rocq_tools
 ---@field ui? rocq-tools.ui.Opts
 ---@field format? { width?: integer } The formatter's line width, 80 by default.
 ---@field keymaps? table<string, string|false>|false Buffer keys. Set one to `false` to drop it, or the whole table to `false` for none.
+---@field install? rocq-tools.install.Opts How `:Rocq install` installs with opam.
+
+---@class rocq-tools.install.Opts
+---@field switch? string|false opam switch to install into and run from. `false` uses the active switch. A name opam doesn't know makes a switch under `stdpath("data")/rocq-tools/`.
+---@field packages? string[] opam packages to install. Default `{ 'rocq-prover', 'vsrocq-language-server' }`. Add `'dune'` for dune projects.
 
 ---@class rocq-tools.server.Opts
 ---@field memory? { limit: integer } Memory limit in GB over which saved documents drop their state.

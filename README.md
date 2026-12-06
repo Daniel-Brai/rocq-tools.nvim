@@ -58,8 +58,124 @@ It also builds and tests your project, which the server doesn't do.
 ### Required
 
 - `neovim >= 0.12`
-- [`vsrocqtop`](https://github.com/rocq-prover/vsrocq), installed with `opam install vsrocq-language-server`
-- [`rocq`](https://rocq-prover.org/install), installed with `opam install rocq-prover`
+- [`vsrocqtop`](https://github.com/rocq-prover/vsrocq) 2.4 or newer, installed with `opam install vsrocq-language-server`
+- [`rocq`](https://rocq-prover.org/install) 9.0 or newer, installed with `opam install rocq-prover`
+
+> [!TIP]
+>
+> With [opam](https://opam.ocaml.org/doc/Install.html) set up, `:Rocq install` installs both for you.
+> The plugin also offers to do it when it can't find vsrocqtop.
+
+### Supported versions
+
+rocq-tools supports a window of versions, not every release.
+
+| Tool | Supported | Tested up to |
+| --- | --- | --- |
+| Neovim | 0.12 and newer | 0.12.6 |
+| vsrocq | the two newest minor lines, now 2.4 and 2.5 | 2.5.1 |
+| Rocq | 9.0 and newer | 9.3.0 |
+
+- Older versions get one warning that says how to upgrade. The plugin doesn't work around them.
+- Coq 8.x and the older vscoq server aren't supported.
+- Newer versions than the tested ones run as usual. `:checkhealth rocq-tools` says when you're past the tested ones.
+- Inside the window, a few features need a newer vsrocq. `:Rocq interrupt` needs 2.5.0. From 2.5.1 a step waits until the server has read your last edit, since 2.5.1 drops a step that comes while it reads one.
+- When vsrocq ships a new minor line, the oldest one leaves the window in the next minor release of rocq-tools, with a note in the [changelog](./CHANGELOG.md).
+
+### Getting opam
+
+Pick whichever fits your setup, then run `opam init` once.
+
+<details>
+<summary>macOS</summary>
+
+```bash
+brew install opam gmp
+```
+
+</details>
+
+<details>
+<summary>Debian or Ubuntu</summary>
+
+```bash
+sudo apt install opam build-essential libgmp-dev
+```
+
+</details>
+
+<details>
+<summary>Fedora</summary>
+
+```bash
+sudo dnf install opam gcc make gmp-devel
+```
+
+</details>
+
+<details>
+<summary>Arch</summary>
+
+```bash
+sudo pacman -S opam base-devel gmp
+```
+
+</details>
+
+<details>
+<summary>Windows (WSL)</summary>
+
+Use Neovim and opam inside WSL. Install WSL with Ubuntu from PowerShell, then restart.
+
+```powershell
+wsl --install
+```
+
+Then, in the Ubuntu shell.
+
+```bash
+sudo apt install opam build-essential libgmp-dev
+```
+
+</details>
+
+<details>
+<summary>asdf</summary>
+
+```bash
+asdf plugin add opam https://github.com/asdf-community/asdf-opam.git
+asdf install opam latest
+asdf set -u opam latest
+```
+
+</details>
+
+<details>
+<summary>mise</summary>
+
+```bash
+mise use -g opam@latest
+```
+
+</details>
+
+<details>
+<summary>The official install script</summary>
+
+```bash
+bash -c "sh <(curl -fsSL https://opam.ocaml.org/install.sh)"
+```
+
+</details>
+
+Then set it up.
+
+```bash
+opam init
+```
+
+opam builds Rocq from source, so it needs a C compiler, `make` and GMP.
+The system package lines above install them. With asdf, mise or the script, install those from your package manager too.
 
 ### Optional
 
@@ -166,7 +282,7 @@ Checking up to the cursor includes the sentence it sits on, so with the cursor o
 Checked code gets a green background and a bar in the sign column.
 An error stops checking right there, and the sentence flashes red with the cursor on it.
 
-`:Rocq mode` turns on continuous checking, which follows the cursor as you move.
+`:Rocq mode` turns on continuous checking, which follows the cursor once it rests for a moment.
 `:Rocq interrupt` stops a proof search that's taking too long and `:Rocq reset` starts the file over.
 
 The winbar shows how far checking got and how many errors there are, with buttons for all of the above.
@@ -399,6 +515,22 @@ vim.api.nvim_create_autocmd('FileType', {
 
 The keys inside the goals panel are listed with `?` in the panel.
 To change one, map it in a `FileType rocqgoals` autocmd. Your mapping replaces the default.
+
+### Installing with opam
+
+`:Rocq install` runs `opam install rocq-prover vsrocq-language-server` in a terminal split and starts the server when it's done.
+It uses your active switch. To keep Rocq in its own switch, name one.
+
+```lua
+vim.g.rocq_tools = {
+  install = {
+    switch = 'rocq-tools', -- a switch opam knows, or a new one under stdpath('data')
+    packages = { 'rocq-prover', 'vsrocq-language-server', 'dune' },
+  },
+}
+```
+
+The plugin then runs vsrocqtop, rocq and dune from that switch. It doesn't install opam itself.
 
 ### Status line
 

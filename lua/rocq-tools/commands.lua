@@ -249,6 +249,12 @@ M.subcommands = {
     end,
   },
 
+  install = {
+    desc = 'Install vsrocqtop and rocq with opam',
+    impl = function()
+      require('rocq-tools.install').install()
+    end,
+  },
   start = {
     desc = 'Start vsrocqtop',
     impl = function()

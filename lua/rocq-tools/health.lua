@@ -43,12 +43,74 @@ function health.check()
     h.ok('vim.g.rocq_tools is valid')
   end
 
+  h.start('opam')
+  local install = require('rocq-tools.install')
+  local wanted = require('rocq-tools.config.internal').install.switch
+
+  if install.has_opam() then
+    check_executable('opam', false, '')
+    install.activate()
+
+    local switch, exists = install.target()
+
+    if switch and not exists then
+      h.warn('Switch ' .. switch .. ' from install.switch does not exist yet', { 'Run :Rocq install to create it' })
+    elseif install.active then
+      h.ok('Using switch ' .. install.active .. (wanted and ' from install.switch' or ''))
+    else
+      local out = vim.system({ 'opam', 'switch', 'show', '--safe' }, { text = true }):wait()
+
+      if out.code == 0 then
+        h.ok('Active switch ' .. vim.trim(out.stdout))
+      else
+        h.warn('opam has no active switch', { 'Run opam init, or set install.switch and run :Rocq install' })
+      end
+    end
+  else
+    h.warn('opam not found. :Rocq install needs it.', { install.OPAM_PAGE })
+  end
+
   h.start('Executables')
   local cmd = require('rocq-tools.config.internal').cmd[1]
-  check_executable(cmd, true, 'opam install vsrocq-language-server')
-  check_executable('rocq', true, 'opam install rocq-prover')
-  check_executable('dune', false, 'Needed for dune projects. opam install dune')
+  check_executable(cmd, true, 'Run :Rocq install, or opam install vsrocq-language-server')
+  check_executable('rocq', true, 'Run :Rocq install, or opam install rocq-prover')
+  check_executable('dune', false, "Needed for dune projects. Add 'dune' to install.packages and run :Rocq install")
   check_executable('make', false, 'Needed for _RocqProject projects')
+
+  h.start('Versions')
+  local compat = require('rocq-tools.compat')
+  local function report(tool, label, version, upgrade)
+    local range = compat.SUPPORT[tool]
+    local state = compat.status(tool, compat.parse(version))
+    local window = ('supported from %s, tested to %s'):format(range.min, range.tested)
+
+    if state == 'supported' then
+      h.ok(('%s %s (%s)'):format(label, version, window))
+    elseif state == 'newer' then
+      h.info(('%s %s is newer than the tested %s. Report anything that breaks.'):format(label, version, range.tested))
+    elseif state == 'old' then
+      h.warn(('%s %s is too old (%s)'):format(label, version, window), { upgrade })
+    else
+      h.info(label .. ' version unknown until it runs')
+    end
+  end
+
+  local server = compat.server and tostring(compat.server)
+  report('vsrocq', 'vsrocq', server, 'opam upgrade vsrocq-language-server')
+
+  local rocq_version
+  if vim.fn.executable('rocq') == 1 then
+    local out = vim.system({ 'rocq', '--print-version' }, { text = true }):wait()
+    rocq_version = out.code == 0 and vim.split(vim.trim(out.stdout), ' ')[1] or nil
+  end
+
+  if not rocq_version and vim.fn.executable('coqc') == 1 then
+    h.warn('Only Coq 8.x was found. rocq-tools needs Rocq ' .. compat.SUPPORT.rocq.min .. ' or newer.', {
+      'Run :Rocq install, or opam install rocq-prover',
+    })
+  else
+    report('rocq', 'Rocq', rocq_version, 'opam upgrade rocq-prover')
+  end
 
   h.start('Optional plugins')
 

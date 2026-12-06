@@ -53,6 +53,7 @@ function M.validate(cfg)
     { 'ui', cfg.ui, 'table' },
     { 'keymaps', cfg.keymaps, { 'table', 'boolean' } },
     { 'format', cfg.format, 'table' },
+    { 'install', cfg.install, 'table' },
   }
 
   if err then
@@ -82,6 +83,35 @@ function M.validate(cfg)
     { 'ui.position', ui.position, one_of('right', 'left', 'top', 'bottom') },
     { 'ui.size', ui.size, 'number' },
     { 'format.width', cfg.format.width, 'number' },
+    {
+      'install.switch',
+      cfg.install.switch,
+      function(v)
+        if v == false then
+          return true
+        end
+
+        local ok = type(v) == 'string' and v ~= '' and not v:find('^%-') and v ~= '.' and v ~= '..'
+        return ok, 'a switch name, a path or false'
+      end,
+    },
+    {
+      'install.packages',
+      cfg.install.packages,
+      function(v)
+        if type(v) ~= 'table' or #v == 0 then
+          return false, 'a list of opam package names'
+        end
+
+        for _, p in ipairs(v) do
+          if type(p) ~= 'string' or not p:find('^[%w_][%w_.+~=<>!-]*$') then
+            return false, 'opam package names, not ' .. vim.inspect(p)
+          end
+        end
+
+        return true
+      end,
+    },
     { 'ui.goals_open', ui.goals_open, one_of('all', 'first') },
     { 'ui.highlight_processed', ui.highlight_processed, one_of('auto', true, false) },
   }
